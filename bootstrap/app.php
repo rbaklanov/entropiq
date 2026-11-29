@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\CheckOnboarding;
+use App\Http\Middleware\EnsurePhoneVerified;
+use App\Http\Middleware\EnsurePremiumSubscription;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -23,13 +27,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(append: [
-            \App\Http\Middleware\SetLocale::class,
+            SetLocale::class,
         ]);
 
         $middleware->alias([
-            'verified.phone' => \App\Http\Middleware\EnsurePhoneVerified::class,
-            'onboarding' => \App\Http\Middleware\CheckOnboarding::class,
-            'subscription' => \App\Http\Middleware\EnsurePremiumSubscription::class,
+            'verified.phone' => EnsurePhoneVerified::class,
+            'onboarding' => CheckOnboarding::class,
+            'subscription' => EnsurePremiumSubscription::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

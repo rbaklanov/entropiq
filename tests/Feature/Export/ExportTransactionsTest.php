@@ -4,6 +4,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 uses(RefreshDatabase::class);
@@ -153,7 +154,7 @@ describe('GET /analytics/export formats', function () {
             ->toContain('/BaseFont /GolosText-Regular')
             ->and(is_dir($fontCache))->toBeTrue();
 
-        \Illuminate\Support\Facades\File::deleteDirectory($fontCache);
+        File::deleteDirectory($fontCache);
     });
 
     it('downloads an Excel workbook with the transaction rows', function () {

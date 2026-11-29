@@ -565,7 +565,7 @@ services:
     container_name: entropiq-stage-app
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     environment:
       - APP_ENV=staging
     volumes:
@@ -805,7 +805,7 @@ services:
     container_name: entropiq-prod-app
     restart: always
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     env_file:
       - .env
     volumes:

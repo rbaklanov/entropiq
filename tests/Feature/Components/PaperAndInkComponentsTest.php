@@ -2,7 +2,9 @@
 
 use App\Livewire\Advice\AdviceDetail;
 use App\Models\AiAdvice;
+use App\Models\Category;
 use App\Models\User;
+use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Livewire\Livewire;
@@ -59,9 +61,9 @@ describe('savings-trend', function () {
 
 describe('category icons', function () {
     it('draws every system category with a line icon instead of its emoji', function () {
-        $this->seed(\Database\Seeders\CategorySeeder::class);
+        $this->seed(CategorySeeder::class);
 
-        $categories = \App\Models\Category::query()->where('is_system', true)->get();
+        $categories = Category::query()->where('is_system', true)->get();
 
         expect($categories)->not->toBeEmpty();
 
