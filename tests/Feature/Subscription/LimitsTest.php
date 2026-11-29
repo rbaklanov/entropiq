@@ -1,6 +1,8 @@
 <?php
 
+use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
+use App\Enums\SubscriptionPlan;
 use App\Models\AiAdvice;
 use App\Models\Category;
 use App\Models\Goal;
@@ -205,8 +207,8 @@ describe('Subscription lifecycle', function () {
             ])
             ->assertForbidden();
 
-        $subscriptionService = app(\App\Contracts\SubscriptionServiceInterface::class);
-        $subscriptionService->subscribe($user, \App\Enums\SubscriptionPlan::Monthly);
+        $subscriptionService = app(SubscriptionServiceInterface::class);
+        $subscriptionService->subscribe($user, SubscriptionPlan::Monthly);
         $user->refresh();
         app('auth')->forgetGuards();
 
@@ -222,8 +224,8 @@ describe('Subscription lifecycle', function () {
     it('restores limits after cancelling subscription', function () {
         [$user, $token] = limitsUser(false);
 
-        $subscriptionService = app(\App\Contracts\SubscriptionServiceInterface::class);
-        $subscriptionService->subscribe($user, \App\Enums\SubscriptionPlan::Monthly);
+        $subscriptionService = app(SubscriptionServiceInterface::class);
+        $subscriptionService->subscribe($user, SubscriptionPlan::Monthly);
         $user->refresh();
 
         Goal::factory()->for($user)->create(['status' => GoalStatus::Active]);

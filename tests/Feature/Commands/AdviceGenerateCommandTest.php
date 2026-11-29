@@ -1,11 +1,15 @@
 <?php
 
+use App\Integrations\GigaChat\Requests\ChatCompletionRequest;
+use App\Integrations\GigaChat\Requests\GetAccessTokenRequest;
 use App\Models\AiAdvice;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\Faking\MockResponse;
 
 uses(RefreshDatabase::class);
 
@@ -75,12 +79,12 @@ describe('advice:generate command', function () {
             'services.gigachat.client_secret' => 'test-secret',
         ]);
 
-        \Saloon\Http\Faking\MockClient::global([
-            \App\Integrations\GigaChat\Requests\GetAccessTokenRequest::class => \Saloon\Http\Faking\MockResponse::make([
+        MockClient::global([
+            GetAccessTokenRequest::class => MockResponse::make([
                 'access_token' => 'mock-token',
                 'expires_at' => (time() + 3600) * 1000,
             ]),
-            \App\Integrations\GigaChat\Requests\ChatCompletionRequest::class => \Saloon\Http\Faking\MockResponse::make([
+            ChatCompletionRequest::class => MockResponse::make([
                 'choices' => [
                     [
                         'message' => [
@@ -121,6 +125,6 @@ describe('advice:generate command', function () {
             ->and($advice->body)->toBe('Снизьте расходы на развлечения.');
 
         Carbon::setTestNow();
-        \Saloon\Http\Faking\MockClient::destroyGlobal();
+        MockClient::destroyGlobal();
     });
 });

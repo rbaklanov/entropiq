@@ -8,6 +8,7 @@ use App\Contracts\InflationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\TransactionType;
 use App\Models\AiAdvice;
+use App\Models\Category;
 use App\Models\Goal;
 use App\Models\Transaction;
 use App\Models\User;
@@ -67,7 +68,7 @@ class Dashboard extends Component
         $topCategories = collect($topExpenses)
             ->take(self::TOP_CATEGORIES_LIMIT)
             ->map(function (array $item) {
-                $category = \App\Models\Category::find($item['category_id']);
+                $category = Category::find($item['category_id']);
 
                 return [
                     'name' => $category ? $category->localizedName() : '—',
