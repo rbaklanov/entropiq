@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\SendVerificationCode;
 use App\Contracts\AdminAlertServiceInterface;
 use App\Mail\SmsBudgetAlertMail;
 use App\Support\Seller;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Limits paid code deliveries: per phone and per IP against brute force and pumping,
  * and a daily budget for the whole service against draining the SMS Aero balance.
- * The 60 second resend cooldown per phone lives in {@see \App\Actions\SendVerificationCode}.
+ * The 60 second resend cooldown per phone lives in {@see SendVerificationCode}.
  */
 class VerificationSendLimiter
 {

@@ -10,6 +10,7 @@ use App\Rules\Advice\GoalBehindScheduleRule;
 use App\Rules\Advice\OverspendingRule;
 use App\Rules\Advice\SavingsOptimizationRule;
 use App\Rules\Advice\UnusualTransactionRule;
+use App\Support\Money;
 use Database\Seeders\CategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -340,7 +341,7 @@ describe('SavingsOptimizationRule', function () {
         expect($result)->not->toBeNull();
         expect($result->ruleKey)->toBe('savings_optimization');
         expect($result->basisData['discretionary_share_percent'])->toBeGreaterThanOrEqual(15);
-        expect($result->body)->toContain('сэкономит ~'.App\Support\Money::amount($result->basisData['monthly_saving']).' ₽/мес');
+        expect($result->body)->toContain('сэкономит ~'.Money::amount($result->basisData['monthly_saving']).' ₽/мес');
 
         Carbon::setTestNow();
     });

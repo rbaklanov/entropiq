@@ -2,6 +2,7 @@
 
 use App\Contracts\LlmServiceInterface;
 use App\Dto\AdvicePayload;
+use App\Integrations\GigaChat\GigaChatOAuthConnector;
 use App\Integrations\GigaChat\Requests\ChatCompletionRequest;
 use App\Integrations\GigaChat\Requests\GetAccessTokenRequest;
 use App\Services\FakeLlmService;
@@ -267,7 +268,7 @@ describe('GigaChat configuration', function () {
     });
 
     it('passes the CA file to both connectors', function () {
-        $connector = new App\Integrations\GigaChat\GigaChatOAuthConnector('id', 'secret', gigaChatVerification());
+        $connector = new GigaChatOAuthConnector('id', 'secret', gigaChatVerification());
 
         expect($connector->config()->get('verify'))->toBe(resource_path('certs/russian-trusted-ca.pem'));
     });

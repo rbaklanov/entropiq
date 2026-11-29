@@ -4,6 +4,7 @@ namespace App\Rules\Advice;
 
 use App\Contracts\AdviceRuleInterface;
 use App\Dto\AdvicePayload;
+use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Money;
@@ -54,7 +55,7 @@ class CategorySpikeRule implements AdviceRuleInterface
             return null;
         }
 
-        $category = \App\Models\Category::find($biggestSpike['category_id']);
+        $category = Category::find($biggestSpike['category_id']);
         $categoryName = $category ? $category->localizedName() : '—';
         $avgText = Money::amount($biggestSpike['avg_monthly']);
         $currentText = Money::amount($biggestSpike['current_total']);

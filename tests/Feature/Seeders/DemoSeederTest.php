@@ -12,6 +12,7 @@ use App\Models\Subscription;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\AiAdviceRuleEngine;
+use App\Support\Money;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -228,7 +229,7 @@ describe('DemoSeeder advice texts', function () {
         $spike = $advices->first(fn (AiAdvice $a) => ($a->basis_data['rule'] ?? null) === 'category_spike');
 
         expect($spike)->not->toBeNull()
-            ->and($spike->body)->toContain(App\Support\Money::amount($spike->basis_data['current_total']).' ₽')
+            ->and($spike->body)->toContain(Money::amount($spike->basis_data['current_total']).' ₽')
             ->and($spike->body)->not->toContain((string) $spike->basis_data['current_total']);
 
         foreach ($advices as $advice) {

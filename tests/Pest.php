@@ -1,10 +1,11 @@
 <?php
 
+use Tests\DuskTestCase;
+use Tests\TestCase;
+
 uses(
-    Tests\DuskTestCase::class,
+    DuskTestCase::class,
     // Illuminate\Foundation\Testing\DatabaseMigrations::class,
 )->in('Browser');
-
-use Tests\TestCase;
 
 uses(TestCase::class)->in('Feature', 'Unit');
