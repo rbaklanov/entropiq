@@ -1,11 +1,13 @@
 <?php
 
+use App\Actions\CompletePayment;
 use App\Actions\RefundPayment;
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\PaymentGatewayException;
+use App\Livewire\Settings\SubscriptionPage;
 use App\Mail\RenewalReminderMail;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -13,6 +15,7 @@ use App\Models\User;
 use App\Services\SubscriptionRenewalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -364,5 +367,49 @@ describe('refunding a payment', function () {
         $this->artisan('payments:refund', ['payment' => $payment->id, '--amount' => '500', '--force' => true])->assertFailed();
 
         expect($payment->fresh()->refunded_amount)->toBe(0);
+    });
+});
+
+describe('price kept in the subscription', function () {
+    it('stores the paid amount as the subscription price on the first payment', function () {
+        $user = User::factory()->create();
+        $payment = Payment::factory()->for($user)->pending()->create([
+            'plan' => SubscriptionPlan::Monthly,
+            'amount' => 7900,
+            'is_recurring' => true,
+        ]);
+
+        app(CompletePayment::class)->execute($payment);
+
+        expect($payment->fresh()->subscription->price)->toBe(7900);
+    });
+
+    it('charges the subscription price on renewal after the plan price has changed', function () {
+        [, $subscription, $parent] = paidSubscription();
+        $subscription->update(['price' => 7900]);
+
+        $this->artisan('subscriptions:renew')->assertSuccessful();
+
+        expect(Payment::where('parent_payment_id', $parent->id)->sole()->amount)->toBe(7900)
+            ->and($subscription->fresh()->price)->toBe(7900);
+    });
+
+    it('shows the subscription price in the renewal reminder', function () {
+        [, $subscription] = paidSubscription(endsAt: '2026-10-21 12:00');
+        $subscription->update(['price' => 7900]);
+
+        (new RenewalReminderMail($subscription->fresh()))
+            ->assertSeeInText('79')
+            ->assertDontSeeInText('99');
+    });
+
+    it('shows the subscription price on the subscription screen', function () {
+        [$user, $subscription] = paidSubscription(endsAt: '2026-10-21 12:00');
+        $subscription->update(['price' => 7900]);
+
+        Livewire::actingAs($user)
+            ->test(SubscriptionPage::class)
+            ->assertSee('79 ₽')
+            ->assertDontSee('99 ₽');
     });
 });

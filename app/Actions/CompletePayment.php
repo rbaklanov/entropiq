@@ -27,7 +27,12 @@ class CompletePayment
 
             $subscription = $payment->parent_payment_id !== null && $payment->subscription !== null
                 ? $this->subscriptions->renew($payment->subscription)
-                : $this->subscriptions->subscribe($payment->user, $payment->plan ?? SubscriptionPlan::Monthly, $payment->is_recurring);
+                : $this->subscriptions->subscribe(
+                    $payment->user,
+                    $payment->plan ?? SubscriptionPlan::Monthly,
+                    $payment->is_recurring,
+                    $payment->amount,
+                );
 
             $payment->update([
                 'status' => PaymentStatus::Completed,

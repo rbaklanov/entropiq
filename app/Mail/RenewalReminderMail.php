@@ -28,7 +28,7 @@ class RenewalReminderMail extends Mailable
         return new Content(
             markdown: 'mail.renewal-reminder',
             with: [
-                'amount' => Money::amount($this->subscription->plan->price()),
+                'amount' => Money::amount($this->subscription->price),
                 'date' => $this->subscription->ends_at?->translatedFormat('j F Y'),
                 'subscriptionUrl' => route('settings.subscription'),
             ],

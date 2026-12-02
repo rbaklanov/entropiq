@@ -15,6 +15,7 @@ class SubscriptionFactory extends Factory
     {
         return [
             'plan' => SubscriptionPlan::Monthly,
+            'price' => fn (array $attributes) => $attributes['plan']->price(),
             'status' => SubscriptionStatus::Active,
             'starts_at' => now(),
             'ends_at' => now()->addMonth(),
