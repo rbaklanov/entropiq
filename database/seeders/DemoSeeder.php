@@ -463,6 +463,7 @@ class DemoSeeder extends Seeder
         Subscription::create([
             'user_id' => $user->id,
             'plan' => SubscriptionPlan::Yearly,
+            'price' => SubscriptionPlan::Yearly->price(),
             'status' => SubscriptionStatus::Active,
             'starts_at' => Carbon::now()->subMonths(3),
             'ends_at' => Carbon::now()->addMonths(9),

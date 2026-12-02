@@ -82,7 +82,7 @@ class SubscriptionPage extends Component
                 'amount' => Money::amount($this->plan()->price()),
                 'period' => __("payments.auto_renew_period_{$this->plan()->value}"),
             ],
-            'renewalAmount' => $activeSubscription === null ? null : Money::amount($activeSubscription->plan->price()),
+            'renewalAmount' => $activeSubscription === null ? null : Money::amount($activeSubscription->price),
         ]);
     }
 

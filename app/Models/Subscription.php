@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property SubscriptionPlan $plan
+ * @property int $price Price in cents the subscriber agreed to, charged on every renewal
  * @property SubscriptionStatus $status
  * @property Carbon $starts_at
  * @property ?Carbon $ends_at
@@ -28,6 +29,7 @@ class Subscription extends Model
     protected $fillable = [
         'user_id',
         'plan',
+        'price',
         'status',
         'auto_renew',
         'starts_at',
@@ -40,6 +42,7 @@ class Subscription extends Model
     {
         return [
             'plan' => SubscriptionPlan::class,
+            'price' => 'integer',
             'status' => SubscriptionStatus::class,
             'auto_renew' => 'boolean',
             'starts_at' => 'datetime',

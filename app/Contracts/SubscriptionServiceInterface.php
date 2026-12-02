@@ -30,7 +30,11 @@ interface SubscriptionServiceInterface
 
     public function goalsRemaining(User $user): ?int;
 
-    public function subscribe(User $user, SubscriptionPlan $plan, bool $autoRenew = false): Subscription;
+    /**
+     * Starts a new subscription period. The price in cents is kept in the subscription and charged on every renewal,
+     * so a later change of the plan price does not reach existing subscribers. Without a price the current plan price is used.
+     */
+    public function subscribe(User $user, SubscriptionPlan $plan, bool $autoRenew = false, ?int $price = null): Subscription;
 
     /**
      * Extends a paid subscription by one more period after a successful renewal charge.
