@@ -27,11 +27,21 @@
             <form wire:submit="verify" class="mt-8">
                 <div x-data="{
                     digits: ['', '', '', ''],
+                    lastSubmitted: null,
+                    sync() {
+                        let code = this.digits.join('');
+                        $wire.code = code;
+
+                        if (code.length === 4 && code !== this.lastSubmitted) {
+                            this.lastSubmitted = code;
+                            $wire.verify();
+                        }
+                    },
                     syncAll() {
                         for (let i = 0; i < 4; i++) {
                             this.$refs['digit' + i].value = this.digits[i];
                         }
-                        $wire.set('code', this.digits.join(''));
+                        this.sync();
                     },
                     onInput(index, e) {
                         let val = e.target.value.replace(/\D/g, '');
@@ -49,7 +59,7 @@
 
                         this.digits[index] = val;
                         e.target.value = val;
-                        $wire.set('code', this.digits.join(''));
+                        this.sync();
 
                         if (val && index < 3) {
                             this.$nextTick(() => this.$refs['digit' + (index + 1)].focus());
@@ -59,7 +69,7 @@
                         if (e.key === 'Backspace' && !this.digits[index] && index > 0) {
                             this.digits[index - 1] = '';
                             this.$refs['digit' + (index - 1)].value = '';
-                            $wire.set('code', this.digits.join(''));
+                            this.sync();
                             this.$nextTick(() => this.$refs['digit' + (index - 1)].focus());
                         }
                     },
@@ -88,7 +98,7 @@
                                 @input="onInput({{ $i }}, $event)"
                                 @keydown="onKeydown({{ $i }}, $event)"
                                 @paste="onPaste($event)"
-                                @if($i === 0) autofocus @endif
+                                @if($i === 0) autofocus autocomplete="one-time-code" @else autocomplete="off" @endif
                                 @class([
                                     'h-14 w-14 rounded-md border text-center font-serif text-2xl font-semibold outline-none transition-colors duration-200',
                                     'border-gray-300 bg-white focus:border-gray-900 focus:ring-2 focus:ring-primary-600/30' => !$errors->has('code'),
