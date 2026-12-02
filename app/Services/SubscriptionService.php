@@ -100,13 +100,14 @@ class SubscriptionService implements SubscriptionServiceInterface
         return max(0, self::FREE_GOAL_LIMIT - $count);
     }
 
-    public function subscribe(User $user, SubscriptionPlan $plan, bool $autoRenew = false): Subscription
+    public function subscribe(User $user, SubscriptionPlan $plan, bool $autoRenew = false, ?int $price = null): Subscription
     {
         $this->cancelActiveSubscriptions($user);
 
         $subscription = Subscription::create([
             'user_id' => $user->id,
             'plan' => $plan,
+            'price' => $price ?? $plan->price(),
             'status' => SubscriptionStatus::Active,
             'auto_renew' => $autoRenew,
             'starts_at' => Carbon::now(),

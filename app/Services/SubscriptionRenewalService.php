@@ -124,7 +124,7 @@ class SubscriptionRenewalService
             'subscription_id' => $subscription->id,
             'plan' => $subscription->plan,
             'parent_payment_id' => $parent->id,
-            'amount' => $subscription->plan->price(),
+            'amount' => $subscription->price,
             'currency_code' => 'RUB',
             'provider' => $this->gateway->provider(),
             'status' => PaymentStatus::Pending,

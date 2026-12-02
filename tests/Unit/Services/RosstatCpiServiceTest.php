@@ -226,12 +226,12 @@ describe('RosstatConnector', function () {
         expect($connector->config()->get('verify'))->toBeNull();
     });
 
-    it('ships a bundle with the root and both intermediate certificates', function () {
+    it('ships a bundle with the root and the 2024 intermediate certificate', function () {
         $bundle = file_get_contents(resource_path('certs/russian-trusted-ca.pem'));
         preg_match_all('/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/s', $bundle, $certificates);
 
         $subjects = array_map(fn (string $pem) => openssl_x509_parse($pem)['subject']['CN'], $certificates[0]);
 
-        expect($subjects)->toBe(['Russian Trusted Root CA', 'Russian Trusted Sub CA', 'Russian Trusted Sub CA']);
+        expect($subjects)->toBe(['Russian Trusted Root CA', 'Russian Trusted Sub CA']);
     });
 });
