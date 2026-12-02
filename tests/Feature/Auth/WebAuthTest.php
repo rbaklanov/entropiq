@@ -93,6 +93,16 @@ describe('Livewire VerifyPage', function () {
             ->assertRedirect(route('auth.login'));
     });
 
+    it('submits the code by itself once all four digits are entered', function () {
+        session()->put('phone', '79001234567');
+
+        Livewire::test(VerifyPage::class)
+            ->assertSeeHtml('code.length === 4 && code !== this.lastSubmitted')
+            ->assertSeeHtml('$wire.verify()')
+            ->assertSeeHtml('autocomplete="one-time-code"')
+            ->assertDontSeeHtml("\$wire.set('code'");
+    });
+
     it('verifies correct code and authenticates user', function () {
         $vc = VerificationCode::factory()->create([
             'phone' => '79001234567',
