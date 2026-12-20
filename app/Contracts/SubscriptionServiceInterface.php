@@ -12,7 +12,11 @@ interface SubscriptionServiceInterface
 {
     public function isPremium(User $user): bool;
 
-    public function canAddTransaction(User $user): bool;
+    /**
+     * Free users have a monthly limit of transactions, counted by the transaction date.
+     * Without a date the current month is checked.
+     */
+    public function canAddTransaction(User $user, ?Carbon $date = null): bool;
 
     public function canCreateGoal(User $user): bool;
 
@@ -26,7 +30,7 @@ interface SubscriptionServiceInterface
 
     public function canViewPeriod(User $user, Carbon $periodStart): bool;
 
-    public function transactionsRemaining(User $user): ?int;
+    public function transactionsRemaining(User $user, ?Carbon $date = null): ?int;
 
     public function goalsRemaining(User $user): ?int;
 

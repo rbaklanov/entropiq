@@ -3,11 +3,12 @@
 namespace App\Livewire\Transactions;
 
 use App\Actions\DeleteTransaction;
+use App\Contracts\RecurringServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\RecurringInterval;
+use App\Livewire\Concerns\ParsesAmountInput;
 use App\Models\Category;
 use App\Models\Transaction;
-use App\Services\RecurringService;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -16,13 +17,11 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class TransactionForm extends Component
 {
+    use ParsesAmountInput;
+
     public ?int $transactionId = null;
 
     public string $type = 'expense';
-
-    public int $amount = 0;
-
-    public string $amountDisplay = '';
 
     public int $categoryId = 0;
 
@@ -33,6 +32,8 @@ class TransactionForm extends Component
     public bool $showComment = false;
 
     public bool $showRecurring = false;
+
+    public ?int $recurringRuleId = null;
 
     public bool $isRecurring = false;
 
@@ -54,49 +55,8 @@ class TransactionForm extends Component
             $this->date = $existing->date->toDateString();
             $this->comment = $existing->comment ?? '';
             $this->showComment = $this->comment !== '';
+            $this->recurringRuleId = $existing->recurring_rule_id;
         }
-    }
-
-    public function updatedAmountDisplay(string $value): void
-    {
-        $normalized = str_replace(',', '.', $value);
-        $normalized = preg_replace('/[^\d.]/', '', $normalized);
-
-        $parts = explode('.', $normalized, 2);
-        $integer = ltrim($parts[0], '0') ?: '';
-        $decimal = isset($parts[1]) ? substr($parts[1], 0, 2) : null;
-
-        $kopecks = ((int) $integer) * 100;
-        if ($decimal !== null) {
-            $kopecks += (int) str_pad($decimal, 2, '0');
-        }
-
-        $this->amount = $kopecks;
-
-        if ($integer === '' && $decimal === null) {
-            $this->amountDisplay = '';
-
-            return;
-        }
-
-        $formatted = $integer !== '' ? number_format((int) $integer, 0, '', ' ') : '0';
-        $this->amountDisplay = $decimal !== null
-            ? "{$formatted}.{$decimal}"
-            : $formatted;
-    }
-
-    private function formatAmount(int $kopecks): string
-    {
-        $rubles = intdiv($kopecks, 100);
-        $cents = $kopecks % 100;
-
-        $formatted = number_format($rubles, 0, '', ' ');
-
-        if ($cents > 0) {
-            return "{$formatted}.".str_pad((string) $cents, 2, '0');
-        }
-
-        return $formatted;
     }
 
     public function setType(string $type): void
@@ -168,24 +128,39 @@ class TransactionForm extends Component
 
             session()->flash('success', __('transactions.updated'));
         } else {
-            $data['user_id'] = auth()->id();
-            Transaction::create($data);
-
-            if ($this->isRecurring) {
-                app(RecurringService::class)->createRule(auth()->id(), [
-                    'type' => $this->type,
-                    'amount' => $this->amount,
-                    'category_id' => $this->categoryId,
-                    'interval' => $this->recurringInterval,
-                    'start_date' => $this->date,
-                    'comment' => $this->comment ?: null,
-                ]);
-            }
+            $this->createTransaction($data);
 
             session()->flash('success', __('transactions.created'));
         }
 
         $this->redirectRoute('transactions.index');
+    }
+
+    /**
+     * @param array{
+     *     type: string,
+     *     amount: int,
+     *     category_id: int,
+     *     date: string,
+     *     comment: ?string,
+     * } $data
+     */
+    private function createTransaction(array $data): void
+    {
+        if (! $this->isRecurring) {
+            Transaction::create([...$data, 'user_id' => auth()->id()]);
+
+            return;
+        }
+
+        app(RecurringServiceInterface::class)->startRuleFromTransaction(auth()->user(), [
+            'type' => $data['type'],
+            'amount' => $data['amount'],
+            'category_id' => $data['category_id'],
+            'interval' => $this->recurringInterval,
+            'start_date' => $data['date'],
+            'comment' => $data['comment'],
+        ]);
     }
 
     public function delete(DeleteTransaction $deleteTransaction): void

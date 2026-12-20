@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Contracts\RecurringServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreRecurringRuleRequest;
 use App\Http\Requests\UpdateRecurringRuleRequest;
 use App\Http\Resources\RecurringRuleResource;
 use App\Models\RecurringRule;
-use App\Services\RecurringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -15,7 +15,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 class RecurringRulesController extends Controller
 {
     public function __construct(
-        private readonly RecurringService $recurringService,
+        private readonly RecurringServiceInterface $recurringService,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -31,8 +31,8 @@ class RecurringRulesController extends Controller
 
     public function store(StoreRecurringRuleRequest $request): RecurringRuleResource
     {
-        $rule = $this->recurringService->createRule(
-            $request->user()->id,
+        $rule = $this->recurringService->startRule(
+            $request->user(),
             $request->validated(),
         );
 
@@ -54,7 +54,7 @@ class RecurringRulesController extends Controller
     {
         abort_unless($recurringRule->user_id === $request->user()->id, 403);
 
-        $recurringRule->update($request->validated());
+        $this->recurringService->updateRule($recurringRule, $request->validated());
         $recurringRule->load('category');
 
         return new RecurringRuleResource($recurringRule);
