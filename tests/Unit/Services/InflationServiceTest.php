@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\InflationServiceInterface;
 use App\Models\Category;
 use App\Models\CpiCategory;
 use App\Models\CpiValue;
@@ -72,18 +73,8 @@ describe('getCurrentCpi', function () {
     });
 });
 
-describe('getCpiForPeriod', function () {
-    it('returns default when no data for period', function () {
-        $result = $this->service->getCpiForPeriod(
-            Carbon::create(2020, 1, 1),
-            Carbon::create(2020, 12, 1),
-        );
-
-        expect($result)->toBe(0.095);
-    });
-
-    it('annualizes correctly for partial year', function () {
-        // 6 months of 1% monthly inflation
+describe('annual rate window', function () {
+    it('annualizes when fewer than 12 months are published', function () {
         for ($i = 1; $i <= 6; $i++) {
             CpiValue::create([
                 'period' => Carbon::create(2025, $i, 1),
@@ -93,35 +84,50 @@ describe('getCpiForPeriod', function () {
             ]);
         }
 
-        $result = $this->service->getCpiForPeriod(
-            Carbon::create(2025, 1, 1),
-            Carbon::create(2025, 6, 1),
-        );
+        $result = $this->service->getCurrentCpi();
 
-        // 1.01^6 annualized to 12 months = 1.01^12 - 1 ≈ 0.1268
         expect($result)->toBeGreaterThan(0.12);
         expect($result)->toBeLessThan(0.13);
     });
 
-    it('supports category-specific queries', function () {
-        for ($i = 1; $i <= 12; $i++) {
-            CpiValue::create([
-                'period' => Carbon::create(2025, $i, 1),
-                'category_code' => 'FOOD',
-                'value' => 101.20,
-                'source' => 'test',
-            ]);
+    it('does not expose a rate for an arbitrary period', function () {
+        expect(method_exists(InflationServiceInterface::class, 'getCpiForPeriod'))->toBeFalse()
+            ->and(is_callable([$this->service, 'getCpiForPeriod']))->toBeFalse();
+    });
+});
+
+describe('categoriesBehindTotal', function () {
+    beforeEach(function () {
+        foreach (['TOTAL' => 'Все товары и услуги', 'FOOD' => 'Продовольственные товары', 'SERVICES' => 'Услуги', 'NON_FOOD' => 'Непродовольственные товары'] as $code => $name) {
+            CpiCategory::create(['code' => $code, 'name' => $name]);
+        }
+    });
+
+    it('is empty without TOTAL values', function () {
+        CpiValue::create(['period' => '2026-09-01', 'category_code' => 'FOOD', 'value' => 100.5, 'source' => 'test']);
+
+        expect($this->service->categoriesBehindTotal())->toBe([]);
+    });
+
+    it('returns groups behind the latest TOTAL month or without values', function () {
+        foreach (['TOTAL' => '2026-09-01', 'FOOD' => '2026-09-01', 'SERVICES' => '2026-07-01'] as $code => $period) {
+            CpiValue::create(['period' => $period, 'category_code' => $code, 'value' => 100.5, 'source' => 'test']);
         }
 
-        $result = $this->service->getCpiForPeriod(
-            Carbon::create(2025, 1, 1),
-            Carbon::create(2025, 12, 1),
-            'FOOD',
-        );
+        $lagging = $this->service->categoriesBehindTotal();
 
-        // 1.012^12 - 1 ≈ 0.1539
-        expect($result)->toBeGreaterThan(0.14);
-        expect($result)->toBeLessThan(0.16);
+        expect(array_keys($lagging))->toBe(['NON_FOOD', 'SERVICES'])
+            ->and($lagging['NON_FOOD'])->toBe(['name' => 'Непродовольственные товары', 'latest' => null])
+            ->and($lagging['SERVICES']['name'])->toBe('Услуги')
+            ->and($lagging['SERVICES']['latest']->format('Y-m'))->toBe('2026-07');
+    });
+
+    it('does not report a group that is ahead of TOTAL', function () {
+        foreach (['TOTAL' => '2026-08-01', 'FOOD' => '2026-09-01', 'SERVICES' => '2026-08-01', 'NON_FOOD' => '2026-08-01'] as $code => $period) {
+            CpiValue::create(['period' => $period, 'category_code' => $code, 'value' => 100.5, 'source' => 'test']);
+        }
+
+        expect($this->service->categoriesBehindTotal())->toBe([]);
     });
 });
 

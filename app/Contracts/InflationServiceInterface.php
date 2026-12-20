@@ -10,8 +10,6 @@ interface InflationServiceInterface
 
     public function getCurrentCategoryCpi(string $categoryCode): float;
 
-    public function getCpiForPeriod(Carbon $from, Carbon $to, string $categoryCode = 'TOTAL'): float;
-
     public function getCpiByCategory(string $categoryCode, Carbon $period): ?float;
 
     /**
@@ -25,6 +23,15 @@ interface InflationServiceInterface
     public function calculateRealValue(int $nominalAmount, Carbon $fromDate, Carbon $toDate): int;
 
     public function latestPublishedPeriod(): ?Carbon;
+
+    /**
+     * CPI groups whose latest published month is older than the latest month of
+     * «All goods and services», keyed by group code. A group without values has
+     * a null month.
+     *
+     * @return array<string, array{name: string, latest: ?Carbon}>
+     */
+    public function categoriesBehindTotal(): array;
 
     public function hasEstimatedMonths(Carbon $from, Carbon $to): bool;
 
