@@ -35,16 +35,16 @@ class InflationService implements InflationServiceInterface
         $to = Carbon::parse($to);
         $from = $to->copy()->subMonths(11);
 
-        return $this->getCpiForPeriod($from, $to);
+        return $this->annualTotalRate($from, $to);
     }
 
     /**
-     * Cumulative CPI for an arbitrary period as annual inflation rate (decimal).
-     * Multiplies monthly indices to get compound rate.
+     * Private on purpose: annualizing a window of a few months turns one seasonal
+     * month into an extreme yearly rate, so only the 12-month window is exposed.
      */
-    public function getCpiForPeriod(Carbon $from, Carbon $to, string $categoryCode = self::TOTAL_CATEGORY_CODE): float
+    private function annualTotalRate(Carbon $from, Carbon $to): float
     {
-        $values = CpiValue::where('category_code', $categoryCode)
+        $values = CpiValue::where('category_code', self::TOTAL_CATEGORY_CODE)
             ->whereBetween('period', [$from->startOfMonth(), $to->startOfMonth()])
             ->orderBy('period')
             ->pluck('value');
@@ -144,6 +144,34 @@ class InflationService implements InflationServiceInterface
         $period = CpiValue::where('category_code', self::TOTAL_CATEGORY_CODE)->max('period');
 
         return $period ? Carbon::parse($period)->startOfMonth() : null;
+    }
+
+    public function categoriesBehindTotal(): array
+    {
+        $latestTotal = $this->latestPublishedPeriod();
+
+        if ($latestTotal === null) {
+            return [];
+        }
+
+        $latestByCategory = CpiValue::query()
+            ->selectRaw('category_code, max(period) as latest')
+            ->groupBy('category_code')
+            ->pluck('latest', 'category_code');
+
+        return CpiCategory::where('code', '!=', self::TOTAL_CATEGORY_CODE)
+            ->orderBy('code')
+            ->get()
+            ->mapWithKeys(function (CpiCategory $category) use ($latestByCategory) {
+                $latest = $latestByCategory->get($category->code);
+
+                return [$category->code => [
+                    'name' => $category->name,
+                    'latest' => $latest ? Carbon::parse($latest)->startOfMonth() : null,
+                ]];
+            })
+            ->filter(fn (array $category) => $category['latest'] === null || $category['latest']->lt($latestTotal))
+            ->all();
     }
 
     public function hasEstimatedMonths(Carbon $from, Carbon $to): bool

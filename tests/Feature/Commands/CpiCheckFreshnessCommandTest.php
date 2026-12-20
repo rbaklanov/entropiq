@@ -1,6 +1,8 @@
 <?php
 
+use App\Mail\CpiCategoriesStaleMail;
 use App\Mail\CpiDataStaleMail;
+use App\Models\CpiCategory;
 use App\Models\CpiValue;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -77,7 +79,7 @@ describe('cpi:check-freshness', function () {
         Mail::assertSent(CpiDataStaleMail::class);
     });
 
-    it('looks only at the TOTAL category', function () {
+    it('judges overall freshness by the TOTAL category', function () {
         publishedTotalCpi('2026-09-01', 'FOOD');
         publishedTotalCpi('2026-06-01');
 
@@ -126,6 +128,94 @@ describe('cpi:check-freshness', function () {
 
         $mail->assertSeeInHtml('07.2026');
         $mail->assertSeeInHtml('08.2026');
+        $mail->assertSeeInHtml('php artisan cpi:sync --from=2023-01-01');
+    });
+});
+
+describe('cpi:check-freshness for CPI groups', function () {
+    beforeEach(function () {
+        CpiCategory::create(['code' => 'TOTAL', 'name' => 'Все товары и услуги']);
+        CpiCategory::create(['code' => 'FOOD', 'name' => 'Продовольственные товары']);
+        CpiCategory::create(['code' => 'SERVICES', 'name' => 'Услуги']);
+    });
+
+    it('passes when every group has the latest TOTAL month', function () {
+        foreach (['TOTAL', 'FOOD', 'SERVICES'] as $code) {
+            publishedTotalCpi('2026-09-01', $code);
+        }
+
+        $this->artisan('cpi:check-freshness')
+            ->expectsOutputToContain('All CPI groups are loaded up to 2026-09')
+            ->assertSuccessful();
+
+        Mail::assertNothingSent();
+    });
+
+    it('fails and lists groups behind TOTAL or missing', function () {
+        publishedTotalCpi('2026-09-01');
+        publishedTotalCpi('2026-09-01', 'FOOD');
+        publishedTotalCpi('2026-08-01', 'SERVICES');
+
+        $this->artisan('cpi:check-freshness')
+            ->expectsOutputToContain('CPI groups behind 2026-09: SERVICES (2026-08)')
+            ->assertFailed();
+
+        Mail::assertSent(CpiCategoriesStaleMail::class, function (CpiCategoriesStaleMail $mail) {
+            return $mail->hasTo('admin@example.com')
+                && array_keys($mail->laggingCategories) === ['SERVICES']
+                && $mail->latestTotal->format('Y-m') === '2026-09';
+        });
+        Mail::assertNotSent(CpiDataStaleMail::class);
+    });
+
+    it('treats a group without any values as behind', function () {
+        publishedTotalCpi('2026-09-01');
+        publishedTotalCpi('2026-09-01', 'FOOD');
+
+        $this->artisan('cpi:check-freshness')
+            ->expectsOutputToContain('SERVICES (none)')
+            ->assertFailed();
+    });
+
+    it('does not check groups while TOTAL itself is stale', function () {
+        publishedTotalCpi('2026-06-01');
+
+        $this->artisan('cpi:check-freshness')->assertFailed();
+
+        Mail::assertSent(CpiDataStaleMail::class);
+        Mail::assertNotSent(CpiCategoriesStaleMail::class);
+    });
+
+    it('throttles the group alert apart from the TOTAL alert', function () {
+        publishedTotalCpi('2026-09-01');
+        publishedTotalCpi('2026-09-01', 'FOOD');
+        cache()->put('admin-alert:cpi-data-stale', true, now()->addDay());
+
+        $this->artisan('cpi:check-freshness')->assertFailed();
+        $this->artisan('cpi:check-freshness')->assertFailed();
+
+        Mail::assertSent(CpiCategoriesStaleMail::class, 1);
+    });
+
+    it('does not email about groups with the no-alert option', function () {
+        publishedTotalCpi('2026-09-01');
+
+        $this->artisan('cpi:check-freshness --no-alert')->assertFailed();
+
+        Mail::assertNothingSent();
+    });
+
+    it('renders the group alert with names, codes and months', function () {
+        $mail = new CpiCategoriesStaleMail(
+            ['SERVICES' => ['name' => 'Услуги', 'latest' => Carbon::create(2026, 8, 1)], 'FOOD' => ['name' => 'Продовольственные товары', 'latest' => null]],
+            Carbon::create(2026, 9, 1),
+            Carbon::create(2026, 10, 5, 7),
+        );
+
+        $mail->assertSeeInHtml('Услуги (SERVICES)');
+        $mail->assertSeeInHtml('08.2026');
+        $mail->assertSeeInHtml('09.2026');
+        $mail->assertSeeInHtml('данных нет');
         $mail->assertSeeInHtml('php artisan cpi:sync --from=2023-01-01');
     });
 });

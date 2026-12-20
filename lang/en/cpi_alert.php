@@ -18,4 +18,11 @@ return [
     'stale_causes' => 'Possible causes: the scheduler is not running (check storage/logs/scheduler.log and supervisor), the source (EMISS or Rosstat) is unreachable from the server, changed its data format or stopped returning "All goods and services". Until data appears, real amounts for new months are estimated.',
     'reason_empty' => 'The data source returned no values for the requested period.',
     'reason_nothing_stored' => 'EMISS returned data, but no value passed validation.',
+    'categories_subject' => ':app: CPI groups are behind',
+    'categories_heading' => 'Some CPI groups are behind the overall index',
+    'categories_intro' => 'The overall index «All goods and services» is loaded up to :month, but the groups below lack that month. The source may have stopped returning some groups or renamed them.',
+    'categories_column_group' => 'Group',
+    'categories_column_latest' => 'Latest month',
+    'categories_effect' => 'While a group is behind, its yearly rate is based on fewer months, and on the overall index when fewer than six months remain. This affects personal inflation and the category breakdown.',
+    'categories_next_step' => 'Run the sync manually and check which groups it skips:',
 ];
