@@ -62,7 +62,9 @@ class SubscriptionRenewalService
             ->with('user')
             ->each(function (Subscription $subscription) use (&$sent): void {
                 if ($subscription->user->hasVerifiedEmail()) {
-                    Mail::to($subscription->user->email)->send(new RenewalReminderMail($subscription));
+                    Mail::to($subscription->user->email)
+                        ->locale($subscription->user->locale->value)
+                        ->send(new RenewalReminderMail($subscription));
                     $sent++;
                 }
 
