@@ -8,7 +8,7 @@
             </svg>
         </a>
         <h1 class="text-h2">
-            {{ $isEditing ? __('recurring.edit') : __('recurring.add') }}
+            {{ $isEditing ? __('recurring.edit') : __('recurring.create_title') }}
         </h1>
     </div>
 
