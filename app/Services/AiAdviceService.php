@@ -75,15 +75,42 @@ class AiAdviceService implements AiAdviceServiceInterface
      */
     public function isRuleMuted(User $user, string $ruleKey): bool
     {
-        $latestRatings = AiAdvice::where('user_id', $user->id)
+        return $this->mutes($this->latestRated($user->id, $ruleKey));
+    }
+
+    public function isMutedBy(AiAdvice $advice): bool
+    {
+        $ruleKey = $advice->basis_data['rule'] ?? null;
+
+        if (! is_string($ruleKey)) {
+            return false;
+        }
+
+        if ($advice->rating !== AiAdvice::RATING_UNHELPFUL) {
+            return false;
+        }
+
+        $latestRated = $this->latestRated($advice->user_id, $ruleKey);
+
+        return $this->mutes($latestRated) && $latestRated->contains('id', $advice->id);
+    }
+
+    /** @return Collection<int, AiAdvice> */
+    private function latestRated(int $userId, string $ruleKey): Collection
+    {
+        return AiAdvice::where('user_id', $userId)
             ->forRule($ruleKey)
             ->rated()
             ->latest('generated_at')
             ->limit(self::MUTE_AFTER_DISLIKES)
-            ->pluck('rating');
+            ->get(['id', 'rating']);
+    }
 
-        return $latestRatings->count() === self::MUTE_AFTER_DISLIKES
-            && $latestRatings->every(fn (int $rating) => $rating === AiAdvice::RATING_UNHELPFUL);
+    /** @param  Collection<int, AiAdvice>  $latestRated */
+    private function mutes(Collection $latestRated): bool
+    {
+        return $latestRated->count() === self::MUTE_AFTER_DISLIKES
+            && $latestRated->every(fn (AiAdvice $advice) => $advice->rating === AiAdvice::RATING_UNHELPFUL);
     }
 
     private function generatedWithinCooldown(User $user, string $ruleKey): bool

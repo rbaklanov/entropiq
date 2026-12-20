@@ -67,12 +67,12 @@ describe('advice:generate command', function () {
         Carbon::setTestNow();
     });
 
-    it('outputs "no rules triggered" when user has insufficient data', function () {
+    it('says there is no new advice when the user has insufficient data', function () {
         $user = User::factory()->create();
 
         $this->artisan("advice:generate --user={$user->id}")
             ->assertSuccessful()
-            ->expectsOutputToContain('no rules triggered');
+            ->expectsOutputToContain('no new advice');
     });
 
     it('generates advice via GigaChat driver when gigachat is configured', function () {
