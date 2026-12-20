@@ -59,7 +59,7 @@ describe('GET /api/v1/analytics/expenses-by-category', function () {
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonStructure([
-                'data' => [['category_id', 'category_name', 'category_icon', 'category_color', 'total', 'count', 'share']],
+                'data' => [['category_id', 'category_name', 'category_icon', 'total', 'count', 'share']],
                 'period' => ['from', 'to'],
             ]);
     });

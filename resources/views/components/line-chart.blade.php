@@ -14,11 +14,37 @@
     {{ $attributes->merge(['class' => 'w-full']) }}
     x-data="{
         chart: null,
+        stopWatchingTheme: null,
         get locale() {
             return document.documentElement.lang || 'ru';
         },
+        themeOptions() {
+            const locale = this.locale;
+            const axisLabels = { colors: window.themeColor('gray-500'), fontSize: '12px' };
+
+            // updateOptions replaces axis objects whole, so the axes carry their categories and formatters here.
+            return {
+                colors: {{ Js::from($chartColors) }} ?? [window.themeColor('gray-900'), window.themeColor('primary-600')],
+                xaxis: {
+                    categories: {{ Js::from($categories) }},
+                    labels: { style: axisLabels },
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                },
+                yaxis: {
+                    labels: {
+                        style: axisLabels,
+                        formatter: (val) => new Intl.NumberFormat(locale, { notation: 'compact' }).format(Math.round(val / 100)) + ' ₽',
+                    },
+                },
+                grid: { borderColor: window.themeColor('gray-200') },
+                legend: { labels: { colors: window.themeColor('gray-700') } },
+                tooltip: { theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light' },
+            };
+        },
         init() {
             const locale = this.locale;
+            const theme = this.themeOptions();
 
             this.chart = new ApexCharts(this.$refs.chart, {
                 chart: {
@@ -30,21 +56,9 @@
                     zoom: { enabled: false },
                 },
                 series: {{ Js::from($series) }},
-                colors: {{ Js::from($chartColors) }} ?? [window.themeColor('gray-900'), window.themeColor('primary-600')],
-                xaxis: {
-                    categories: {{ Js::from($categories) }},
-                    labels: {
-                        style: { colors: window.themeColor('gray-500'), fontSize: '12px' },
-                    },
-                    axisBorder: { show: false },
-                    axisTicks: { show: false },
-                },
-                yaxis: {
-                    labels: {
-                        style: { colors: window.themeColor('gray-500'), fontSize: '12px' },
-                        formatter: (val) => new Intl.NumberFormat(locale, { notation: 'compact' }).format(Math.round(val / 100)) + ' ₽',
-                    },
-                },
+                colors: theme.colors,
+                xaxis: theme.xaxis,
+                yaxis: theme.yaxis,
                 stroke: {
                     curve: 'smooth',
                     width: 2.5,
@@ -57,7 +71,7 @@
                     enabled: false,
                 },
                 grid: {
-                    borderColor: window.themeColor('gray-200'),
+                    borderColor: theme.grid.borderColor,
                     strokeDashArray: 4,
                     padding: { left: 8, right: 8 },
                 },
@@ -66,17 +80,23 @@
                     horizontalAlign: 'left',
                     fontWeight: 500,
                     fontSize: '13px',
-                    labels: { colors: window.themeColor('gray-700') },
+                    labels: { colors: theme.legend.labels.colors },
                     markers: { radius: 3 },
                     itemMargin: { horizontal: 12 },
                 },
                 tooltip: {
+                    theme: theme.tooltip.theme,
                     y: {
                         formatter: (val) => new Intl.NumberFormat(locale).format(Math.round(val / 100)) + ' ₽',
                     },
                 },
             });
             this.chart.render();
+            this.stopWatchingTheme = window.onThemeChange(() => this.chart.updateOptions(this.themeOptions(), false, false));
+        },
+        destroy() {
+            this.stopWatchingTheme?.();
+            this.chart?.destroy();
         },
     }"
 >
