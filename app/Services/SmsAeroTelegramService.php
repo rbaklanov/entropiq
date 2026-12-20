@@ -13,6 +13,7 @@ use App\Integrations\SmsAero\SmsAeroConnector;
 use App\Models\VerificationCode;
 use Exception;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use JsonException;
 
 /**
@@ -77,11 +78,21 @@ class SmsAeroTelegramService implements VerificationCodeSenderInterface, Verific
             return VerificationDeliveryStatus::Pending;
         }
 
-        return match ($status) {
+        $deliveryStatus = match ($status) {
             self::STATUS_DELIVERED => VerificationDeliveryStatus::Delivered,
             self::STATUS_UNDELIVERED, self::STATUS_REJECTED => VerificationDeliveryStatus::Undelivered,
             default => VerificationDeliveryStatus::Pending,
         };
+
+        if ($deliveryStatus === VerificationDeliveryStatus::Undelivered) {
+            Log::warning('Telegram verification code was not delivered', [
+                'send_id' => (int) $id,
+                'status' => $status,
+                'phone' => '***'.substr($phone, -4),
+            ]);
+        }
+
+        return $deliveryStatus;
     }
 
     private function cacheKey(string $phone): string

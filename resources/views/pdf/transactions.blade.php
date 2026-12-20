@@ -1,3 +1,4 @@
+@php($currencySign = fn (string $code): string => $code === 'RUB' ? '<span class="currency">₽</span>' : e($code))
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
 <head>
@@ -12,6 +13,8 @@
 
         @page { margin: 28px 32px; }
         body { font-family: 'Golos Text', 'DejaVu Sans', sans-serif; font-size: 10px; color: #1e1a15; }
+        {{-- Golos Text and Literata have no ruble sign, the bundled DejaVu Sans has it. --}}
+        .currency { font-family: 'DejaVu Sans', sans-serif; font-weight: normal; }
         .wordmark { font-family: 'Literata', 'DejaVu Serif', serif; font-size: 14px; font-weight: 600; margin: 0 0 14px; }
         .wordmark span { color: #a3431f; }
         h1 { font-family: 'Literata', 'DejaVu Serif', serif; font-size: 20px; font-weight: 600; margin: 0 0 4px; }
@@ -42,12 +45,12 @@
 
     <table class="summary">
         <tr>
-            <td><span class="label">{{ __('export.income') }}</span><span class="value income">{{ number_format($income / 100, 2, ',', ' ') }} {{ $currency }}</span></td>
-            <td><span class="label">{{ __('export.expense') }}</span><span class="value">{{ number_format($expense / 100, 2, ',', ' ') }} {{ $currency }}</span></td>
+            <td><span class="label">{{ __('export.income') }}</span><span class="value income">{{ number_format($income / 100, 2, ',', ' ') }} {!! $currencySign($currency) !!}</span></td>
+            <td><span class="label">{{ __('export.expense') }}</span><span class="value">{{ number_format($expense / 100, 2, ',', ' ') }} {!! $currencySign($currency) !!}</span></td>
             @if($savings > 0)
-                <td><span class="label">{{ __('export.savings') }}</span><span class="value">{{ number_format($savings / 100, 2, ',', ' ') }} {{ $currency }}</span></td>
+                <td><span class="label">{{ __('export.savings') }}</span><span class="value">{{ number_format($savings / 100, 2, ',', ' ') }} {!! $currencySign($currency) !!}</span></td>
             @endif
-            <td><span class="label">{{ __('export.balance') }}</span><span class="value">{{ $balance < 0 ? '−' : '' }}{{ number_format(abs($balance) / 100, 2, ',', ' ') }} {{ $currency }}</span></td>
+            <td><span class="label">{{ __('export.balance') }}</span><span class="value">{{ $balance < 0 ? '−' : '' }}{{ number_format(abs($balance) / 100, 2, ',', ' ') }} {!! $currencySign($currency) !!}</span></td>
         </tr>
     </table>
 
@@ -69,7 +72,7 @@
                     <td>{{ $isIncome ? __('export.income') : __('export.expense') }}</td>
                     <td>{{ $transaction->category->localizedName() }}</td>
                     <td class="num {{ $isIncome ? 'income' : '' }}">
-                        {{ $isIncome ? '+' : '−' }}{{ number_format($transaction->amount / 100, 2, ',', ' ') }} {{ $transaction->currency_code }}
+                        {{ $isIncome ? '+' : '−' }}{{ number_format($transaction->amount / 100, 2, ',', ' ') }} {!! $currencySign($transaction->currency_code) !!}
                     </td>
                     <td>{{ $transaction->comment }}</td>
                 </tr>

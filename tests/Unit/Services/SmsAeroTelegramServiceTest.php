@@ -12,6 +12,7 @@ use App\Services\SmsAeroTelegramService;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Saloon\Enums\Method;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
@@ -161,6 +162,31 @@ describe('SmsAeroTelegramService delivery status', function () {
 
         expect((new SmsAeroTelegramService($this->connector))->deliveryStatus('79001234567'))
             ->toBe(VerificationDeliveryStatus::Undelivered);
+    });
+
+    it('logs an undelivered code with a masked phone', function () {
+        Log::spy();
+        Cache::put('sms-aero:telegram-code:79001234567', 42);
+        $this->connector->withMockClient(new MockClient([
+            GetTelegramCodeStatusRequest::class => telegramStatusResponse(2, 'undelivered'),
+        ]));
+
+        (new SmsAeroTelegramService($this->connector))->deliveryStatus('79001234567');
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $message === 'Telegram verification code was not delivered'
+            && $context === ['send_id' => 42, 'status' => 2, 'phone' => '***4567']);
+    });
+
+    it('does not log a delivered code', function () {
+        Log::spy();
+        Cache::put('sms-aero:telegram-code:79001234567', 42);
+        $this->connector->withMockClient(new MockClient([
+            GetTelegramCodeStatusRequest::class => telegramStatusResponse(1, 'delivery'),
+        ]));
+
+        (new SmsAeroTelegramService($this->connector))->deliveryStatus('79001234567');
+
+        Log::shouldNotHaveReceived('warning');
     });
 
     it('stays pending when the status request fails', function () {

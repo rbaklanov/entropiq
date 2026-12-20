@@ -7,6 +7,7 @@ use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Livewire\Features\SupportFileUploads\MissingFileUploadsTraitException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -37,5 +38,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Vulnerability scanners probe Livewire components with file uploads; Livewire refuses them, the log only gets noise.
+        $exceptions->dontReport(MissingFileUploadsTraitException::class);
     })->create();
