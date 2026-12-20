@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
 
 class SubscriptionService implements SubscriptionServiceInterface
 {
-    private const FREE_MONTHLY_TRANSACTION_LIMIT = 50;
+    public const FREE_MONTHLY_TRANSACTION_LIMIT = 50;
 
     private const FREE_GOAL_LIMIT = 1;
 
@@ -24,13 +24,13 @@ class SubscriptionService implements SubscriptionServiceInterface
         return $user->isPremium();
     }
 
-    public function canAddTransaction(User $user): bool
+    public function canAddTransaction(User $user, ?Carbon $date = null): bool
     {
         if ($user->isPremium()) {
             return true;
         }
 
-        return $this->transactionsRemaining($user) > 0;
+        return $this->transactionsRemaining($user, $date) > 0;
     }
 
     public function canCreateGoal(User $user): bool
@@ -75,15 +75,17 @@ class SubscriptionService implements SubscriptionServiceInterface
         return $periodStart->gte($allowedStart);
     }
 
-    public function transactionsRemaining(User $user): ?int
+    public function transactionsRemaining(User $user, ?Carbon $date = null): ?int
     {
         if ($user->isPremium()) {
             return null;
         }
 
+        $date ??= now();
+
         $count = $user->transactions()
-            ->whereMonth('date', now()->month)
-            ->whereYear('date', now()->year)
+            ->whereMonth('date', $date->month)
+            ->whereYear('date', $date->year)
             ->count();
 
         return max(0, self::FREE_MONTHLY_TRANSACTION_LIMIT - $count);

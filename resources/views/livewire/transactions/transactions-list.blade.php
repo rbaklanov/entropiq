@@ -3,13 +3,20 @@
     {{-- Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-h1">{{ __('transactions.title') }}</h1>
-        <a href="{{ route('transactions.create') }}"
-           class="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
-            </svg>
-            {{ __('transactions.add') }}
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('recurring.index') }}"
+               class="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 px-4 text-sm font-medium text-gray-900 transition-colors hover:border-gray-900">
+                <x-icons.repeat class="h-4 w-4" />
+                {{ __('recurring.nav_link') }}
+            </a>
+            <a href="{{ route('transactions.create') }}"
+               class="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-700">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                </svg>
+                {{ __('transactions.add') }}
+            </a>
+        </div>
     </div>
 
     {{-- Summary cards --}}

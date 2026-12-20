@@ -20,6 +20,8 @@ use App\Livewire\Goals\GoalsList;
 use App\Livewire\Settings\ProfilePage;
 use App\Livewire\Settings\SettingsPage;
 use App\Livewire\Settings\SubscriptionPage;
+use App\Livewire\Transactions\RecurringRuleForm;
+use App\Livewire\Transactions\RecurringRulesList;
 use App\Livewire\Transactions\TransactionForm;
 use App\Livewire\Transactions\TransactionsList;
 use Illuminate\Support\Facades\Route;
@@ -94,6 +96,9 @@ Route::middleware(['auth', 'verified.phone', 'onboarding'])->group(function () {
 
     Route::get('/transactions', TransactionsList::class)->name('transactions.index');
     Route::get('/transactions/create', TransactionForm::class)->name('transactions.create');
+    Route::get('/transactions/recurring', RecurringRulesList::class)->name('recurring.index');
+    Route::get('/transactions/recurring/create', RecurringRuleForm::class)->name('recurring.create');
+    Route::get('/transactions/recurring/{rule}/edit', RecurringRuleForm::class)->name('recurring.edit');
     Route::get('/transactions/{transaction}/edit', TransactionForm::class)->name('transactions.edit');
     Route::delete('/transactions/{transaction}', [TransactionsController::class, 'destroy'])->name('transactions.destroy');
 

@@ -146,7 +146,7 @@
             <x-layouts.app.bottom-nav-item href="/dashboard" icon="home" :active="request()->is('dashboard')">
                 {{ __('common.nav_dashboard') }}
             </x-layouts.app.bottom-nav-item>
-            <x-layouts.app.bottom-nav-item href="/transactions" icon="list" :active="request()->is('transactions') || request()->is('transactions/list*')">
+            <x-layouts.app.bottom-nav-item href="/transactions" icon="list" :active="request()->is('transactions') || request()->is('transactions/list*') || request()->is('transactions/recurring*')">
                 {{ __('common.nav_transactions') }}
             </x-layouts.app.bottom-nav-item>
             <x-layouts.app.bottom-nav-item href="/transactions/create" icon="plus-circle" :active="request()->is('transactions/create')" accent>

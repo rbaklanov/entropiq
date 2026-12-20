@@ -28,6 +28,7 @@ class Transaction extends Model
         'date',
         'comment',
         'is_recurring',
+        'recurring_rule_id',
     ];
 
     /** @return array<string, string> */
@@ -51,6 +52,12 @@ class Transaction extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /** @return BelongsTo<RecurringRule, $this> */
+    public function recurringRule(): BelongsTo
+    {
+        return $this->belongsTo(RecurringRule::class);
     }
 
     /** @param Builder<self> $query */
