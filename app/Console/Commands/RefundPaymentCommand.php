@@ -16,7 +16,7 @@ class RefundPaymentCommand extends Command
                             {--amount= : Amount in rubles, by default the amount due under the offer}
                             {--force : Skip the confirmation}';
 
-    protected $description = 'Refund a payment through the payment provider and end Premium';
+    protected $description = 'Request a refund through the payment provider, Premium ends once the refund is done';
 
     public function handle(RefundPayment $refund): int
     {
@@ -35,7 +35,7 @@ class RefundPaymentCommand extends Command
 
         $this->info("Payment #{$payment->id}: paid ".Money::amount($payment->amount).' ₽ on '.$payment->paid_at?->format('d.m.Y').', refund '.Money::amount($amount).' ₽.');
 
-        if (! $this->option('force') && ! $this->confirm('Refund this amount and end Premium for the user?')) {
+        if (! $this->option('force') && ! $this->confirm('Refund this amount? Premium ends once the provider finishes the refund.')) {
             $this->comment('Cancelled.');
 
             return self::SUCCESS;
@@ -49,7 +49,8 @@ class RefundPaymentCommand extends Command
             return self::FAILURE;
         }
 
-        $this->comment("Refund requested, provider request id {$payment->refund_request_id}.");
+        $this->comment("Refund requested, provider request id {$payment->refund_request_id}. Auto renewal is off.");
+        $this->comment('Premium ends when the provider finishes the refund, payments:sync-refunds checks it every 10 minutes.');
 
         if ($amount < $payment->amount) {
             $kept = Money::amount($payment->amount - $amount);

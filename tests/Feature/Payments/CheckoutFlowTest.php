@@ -194,6 +194,19 @@ describe('Robokassa ResultURL', function () {
         expect(Subscription::count())->toBe(1);
     });
 
+    it('does not confirm again a payment with a pending refund', function () {
+        $payment = pendingPayment();
+        $data = ['OutSum' => '99.00', 'InvId' => $payment->id, 'SignatureValue' => resultSignature('99.00', $payment->id)];
+
+        $this->post('/payments/robokassa/result', $data)->assertOk();
+        $payment->refresh()->update(['status' => PaymentStatus::RefundPending, 'refund_request_id' => 'req-1', 'refund_requested_amount' => 9900]);
+
+        $this->post('/payments/robokassa/result', $data)->assertOk();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and(Subscription::count())->toBe(1);
+    });
+
     it('accepts the test password only in test mode', function () {
         $payment = pendingPayment();
         $data = ['OutSum' => '99.00', 'InvId' => $payment->id, 'SignatureValue' => resultSignature('99.00', $payment->id, 'test-pass-2')];
