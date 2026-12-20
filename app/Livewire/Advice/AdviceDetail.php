@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Advice;
 
+use App\Contracts\AiAdviceServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Models\AiAdvice;
 use Illuminate\View\View;
@@ -47,8 +48,10 @@ class AdviceDetail extends Component
         $this->advice->update(['rating' => $rating]);
     }
 
-    public function render(): View
+    public function render(AiAdviceServiceInterface $adviceService): View
     {
-        return view('livewire.advice.advice-detail');
+        return view('livewire.advice.advice-detail', [
+            'mutesRule' => ! $this->locked && $adviceService->isMutedBy($this->advice),
+        ]);
     }
 }

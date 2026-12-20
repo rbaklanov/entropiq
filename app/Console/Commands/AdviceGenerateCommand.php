@@ -45,7 +45,7 @@ class AdviceGenerateCommand extends Command
             }
 
             if ($advices->isEmpty()) {
-                $this->line('  — no rules triggered');
+                $this->line('  — no new advice (no rule triggered, or already advised today, or muted)');
             }
         }
 

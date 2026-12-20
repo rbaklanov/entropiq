@@ -156,6 +156,10 @@
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 13V4h3v9zM17 13l-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17" /></svg>
             </button>
         </div>
+
+        @if($mutesRule)
+            <p class="w-full text-sm text-gray-500">{{ __('advice.rule_muted') }}</p>
+        @endif
     </section>
 
     @endif
