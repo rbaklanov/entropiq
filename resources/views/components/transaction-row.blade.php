@@ -19,7 +19,6 @@
     >
         <x-category-icon
             :icon="$transaction->category?->icon ?? '📦'"
-            :color="$transaction->category?->color"
             size="md"
         />
 

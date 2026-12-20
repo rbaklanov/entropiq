@@ -13,7 +13,6 @@ interface AnalyticsServiceInterface
      *     category_id: int,
      *     category_name: array<string, string>,
      *     category_icon: string|null,
-     *     category_color: string|null,
      *     total: int,
      *     count: int,
      *     share: float,

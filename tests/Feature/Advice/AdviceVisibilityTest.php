@@ -1,7 +1,6 @@
 <?php
 
 use App\Contracts\SubscriptionServiceInterface;
-use App\Http\Controllers\AiAdviceController;
 use App\Livewire\Advice\AdviceDetail;
 use App\Livewire\Advice\AdviceList;
 use App\Models\AiAdvice;
@@ -234,8 +233,51 @@ describe('API advice details', function () {
     });
 });
 
-describe('web advice controller', function () {
-    it('no longer exposes an unguarded show action', function () {
-        expect(method_exists(AiAdviceController::class, 'show'))->toBeFalse();
+describe('API advice rating', function () {
+    it('refuses to rate a locked advice for Free and keeps the rating', function () {
+        $user = adviceUser();
+        $locked = makeAdvice($user, 'LOCKED');
+        makeAdvice($user, 'OPEN', true, 5);
+
+        $this->withHeaders(adviceApiHeaders($user))->postJson("/api/v1/advice/{$locked->id}/rate", ['rating' => -1])
+            ->assertForbidden()
+            ->assertJsonStructure(['message', 'upgrade_url']);
+
+        expect($locked->fresh()->rating)->toBeNull();
+    });
+
+    it('lets Free rate the advice opened this week', function () {
+        $user = adviceUser();
+        $open = makeAdvice($user, 'OPEN', true, 5);
+        makeAdvice($user, 'LOCKED');
+
+        $this->withHeaders(adviceApiHeaders($user))->postJson("/api/v1/advice/{$open->id}/rate", ['rating' => -1])
+            ->assertOk();
+
+        expect($open->fresh()->rating)->toBe(-1);
+    });
+
+    it('lets Premium rate any advice', function () {
+        $user = adviceUser(premium: true);
+        makeAdvice($user, 'OPEN', true, 5);
+        $other = makeAdvice($user, 'OTHER');
+
+        $this->withHeaders(adviceApiHeaders($user))->postJson("/api/v1/advice/{$other->id}/rate", ['rating' => 1])
+            ->assertOk();
+
+        expect($other->fresh()->rating)->toBe(1);
+    });
+});
+
+describe('web advice rating route', function () {
+    it('is removed, the advice page rates through Livewire', function () {
+        $user = adviceUser();
+        $advice = makeAdvice($user, 'ANY');
+
+        expect(Route::has('advice.rate'))->toBeFalse();
+
+        $this->actingAs($user)->post("/advice/{$advice->id}/rate", ['rating' => -1])->assertNotFound();
+
+        expect($advice->fresh()->rating)->toBeNull();
     });
 });

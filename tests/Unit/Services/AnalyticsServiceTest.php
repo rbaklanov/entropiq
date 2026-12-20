@@ -79,7 +79,6 @@ describe('getExpensesByCategory', function () {
         $food = createExpenseCategory([
             'name' => ['ru' => 'Продукты', 'en' => 'Food'],
             'icon' => 'cart',
-            'color' => '#ff0000',
         ]);
 
         Transaction::factory()->expense()->for($this->user)->create([
@@ -96,7 +95,6 @@ describe('getExpensesByCategory', function () {
 
         expect($result[0]['category_name'])->toBe(['ru' => 'Продукты', 'en' => 'Food']);
         expect($result[0]['category_icon'])->toBe('cart');
-        expect($result[0]['category_color'])->toBe('#ff0000');
     });
 
     it('excludes income transactions', function () {

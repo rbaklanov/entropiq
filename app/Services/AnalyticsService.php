@@ -43,7 +43,6 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
                 'category_id' => (int) $row->category_id,
                 'category_name' => $category->name,
                 'category_icon' => $category->icon,
-                'category_color' => $category->color,
                 'total' => $total,
                 'count' => (int) $row->getAttribute('count'),
                 'share' => round($total / $totalExpense, 4),

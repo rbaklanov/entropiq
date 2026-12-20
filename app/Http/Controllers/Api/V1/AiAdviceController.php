@@ -30,10 +30,7 @@ class AiAdviceController extends Controller
         abort_unless($advice->user_id === $request->user()->id, 403);
 
         if (! $this->subscriptionService->canViewAdvice($request->user(), $advice)) {
-            return response()->json([
-                'message' => __('subscription.advice_limit'),
-                'upgrade_url' => route('settings.subscription'),
-            ], 403);
+            return $this->lockedResponse();
         }
 
         $advice->markAsRead();
@@ -41,9 +38,16 @@ class AiAdviceController extends Controller
         return new AiAdviceResource($advice);
     }
 
+    /**
+     * Two unhelpful ratings mute a rule, so a Free user must not rate advice whose text is hidden from them.
+     */
     public function rate(Request $request, AiAdvice $advice): JsonResponse
     {
         abort_unless($advice->user_id === $request->user()->id, 403);
+
+        if (! $this->subscriptionService->canViewAdvice($request->user(), $advice)) {
+            return $this->lockedResponse();
+        }
 
         $validated = $request->validate([
             'rating' => ['required', 'integer', 'in:1,-1'],
@@ -52,5 +56,13 @@ class AiAdviceController extends Controller
         $advice->update(['rating' => $validated['rating']]);
 
         return response()->json(['rating' => $advice->rating]);
+    }
+
+    private function lockedResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => __('subscription.advice_limit'),
+            'upgrade_url' => route('settings.subscription'),
+        ], 403);
     }
 }
