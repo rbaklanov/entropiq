@@ -3,6 +3,7 @@
 namespace App\Contracts;
 
 use App\Enums\PaymentStatus;
+use App\Enums\RefundState;
 use App\Exceptions\PaymentGatewayException;
 use App\Models\Payment;
 
@@ -34,4 +35,11 @@ interface PaymentGatewayInterface
      * @throws PaymentGatewayException
      */
     public function refund(Payment $payment, int $amount): string;
+
+    /**
+     * Asks the provider how the refund request stored in the payment is going.
+     *
+     * @throws PaymentGatewayException
+     */
+    public function refundState(Payment $payment): RefundState;
 }

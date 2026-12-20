@@ -10,6 +10,7 @@ Artisan::command('inspire', function () {
 
 Schedule::command('recurring:process')->daily();
 Schedule::command('subscriptions:renew')->hourly()->withoutOverlapping()->onOneServer();
+Schedule::command('payments:sync-refunds')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('subscriptions:remind-renewals')->dailyAt('10:00')->onOneServer();
 Schedule::command('demo:reset')->daily()->onOneServer();
 Schedule::command('advice:generate')->daily();

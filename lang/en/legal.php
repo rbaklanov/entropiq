@@ -4,6 +4,7 @@ return [
     'legal' => 'Legal',
 
     'seller_requisites' => ':name, TIN :inn, professional income tax (NPD) payer',
+    'seller_requisites_with_address' => ':requisites, address: :address',
     'seller_pending' => 'a self-employed provider, details to be published before payments start',
     'seller_inn_pending' => 'to be published before payments start',
 

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Payments;
 
 use App\Actions\CompletePayment;
-use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Integrations\Robokassa\RobokassaCredentials;
 use App\Integrations\Robokassa\RobokassaSignature;
@@ -46,7 +45,7 @@ class RobokassaResultController extends Controller
             return response('bad amount', 400);
         }
 
-        if ($payment->status !== PaymentStatus::Refunded) {
+        if (! $payment->status->isRefund()) {
             $completePayment->execute($payment);
         }
 

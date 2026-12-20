@@ -27,4 +27,13 @@ return [
     'reminder_text' => ':date с вашей карты будет списано :amount ₽ за следующий период подписки Entropiq Premium.',
     'reminder_cancel' => 'Если продлевать не нужно, отключите автопродление в разделе «Настройки», «Подписка». Доступ к Premium сохранится до конца оплаченного периода.',
     'reminder_button' => 'Управление подпиской',
+
+    'refund_alert_cancelled_subject' => ':app: заявка на возврат по платежу #:payment отменена',
+    'refund_alert_cancelled_heading' => 'Возврат не выполнен',
+    'refund_alert_cancelled_text' => 'Робокасса сообщила, что заявка на возврат :amount ₽ по платежу #:payment (заявка :request от :date) отменена. Платёж снова считается оплаченным, Premium у пользователя сохранён.',
+    'refund_alert_cancelled_next' => 'Если возврат всё ещё нужен, выясните причину в кабинете Робокассы и создайте новую заявку командой payments:refund.',
+    'refund_alert_stuck_subject' => ':app: возврат по платежу #:payment долго в обработке',
+    'refund_alert_stuck_heading' => 'Возврат не завершён',
+    'refund_alert_stuck_text' => 'Заявка на возврат :amount ₽ по платежу #:payment (заявка :request от :date) больше :days дней в статусе processing. Premium у пользователя сохранён до завершения возврата.',
+    'refund_alert_stuck_next' => 'Проверьте заявку в кабинете Робокассы или напишите в поддержку.',
 ];

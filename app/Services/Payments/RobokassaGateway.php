@@ -4,10 +4,12 @@ namespace App\Services\Payments;
 
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\PaymentStatus;
+use App\Enums\RefundState;
 use App\Exceptions\PaymentGatewayException;
 use App\Integrations\Robokassa\Requests\CreateRefundRequest;
 use App\Integrations\Robokassa\Requests\OperationStateRequest;
 use App\Integrations\Robokassa\Requests\RecurringPaymentRequest;
+use App\Integrations\Robokassa\Requests\RefundStateRequest;
 use App\Integrations\Robokassa\RobokassaConnector;
 use App\Integrations\Robokassa\RobokassaCredentials;
 use App\Integrations\Robokassa\RobokassaRefundConnector;
@@ -111,6 +113,27 @@ class RobokassaGateway implements PaymentGatewayInterface
         }
 
         return $response['requestId'];
+    }
+
+    /**
+     * Refund API labels: processing, finished (full or partial refund done), canceled (cancelled in the shop account).
+     * An unknown request id comes back as {"message": "Id is invalid or request id does not exist"}.
+     */
+    public function refundState(Payment $payment): RefundState
+    {
+        $requestId = $payment->refund_request_id ?? throw new PaymentGatewayException("Payment #{$payment->id} has no refund request.");
+
+        $response = json_decode($this->send($this->refundConnector, new RefundStateRequest($requestId)), true);
+        $label = is_array($response) ? ($response['label'] ?? null) : null;
+
+        if (! is_string($label)) {
+            $message = is_array($response) && is_string($response['message'] ?? null) ? $response['message'] : 'invalid response';
+
+            throw new PaymentGatewayException("Robokassa refund state for payment #{$payment->id} is unavailable: {$message}");
+        }
+
+        return RefundState::tryFrom($label)
+            ?? throw new PaymentGatewayException("Robokassa returned an unknown refund state \"{$label}\" for payment #{$payment->id}.");
     }
 
     /**
