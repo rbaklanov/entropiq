@@ -2,6 +2,7 @@
 
 use App\Contracts\AiAdviceServiceInterface;
 use App\Dto\AdvicePayload;
+use App\Enums\AdviceSource;
 use App\Models\AiAdvice;
 use App\Models\Category;
 use App\Models\Transaction;
@@ -128,6 +129,7 @@ describe('FakeLlmService', function () {
 
         $result = $llm->generateAdviceText($payload);
 
+        expect($result['source'])->toBe(AdviceSource::Template);
         expect($result['title'])->toContain('Продукты');
         expect($result['body'])->toContain('50 000 ₽')->toContain('30 000 ₽/мес');
         expect($result['body'])->toContain('67%');
@@ -144,6 +146,7 @@ describe('FakeLlmService', function () {
 
         $result = $llm->generateAdviceText($payload);
 
+        expect($result['source'])->toBe(AdviceSource::Template);
         expect($result['title'])->toBe('Raw Title');
         expect($result['body'])->toBe('Raw Body');
     });

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AdviceSource;
 use Database\Factories\AiAdviceFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,6 +12,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property ?array<string, mixed> $basis_data
+ * @property ?AdviceSource $source
  * @property Carbon $generated_at
  * @property ?int $rating
  */
@@ -30,6 +32,7 @@ class AiAdvice extends Model
         'title',
         'body',
         'basis_data',
+        'source',
         'rating',
         'is_read',
         'generated_at',
@@ -40,6 +43,7 @@ class AiAdvice extends Model
     {
         return [
             'basis_data' => 'json',
+            'source' => AdviceSource::class,
             'rating' => 'integer',
             'is_read' => 'boolean',
             'generated_at' => 'datetime',
