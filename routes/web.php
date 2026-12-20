@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\AiAdviceController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmailVerificationController;
 use App\Http\Controllers\ExportController;
@@ -106,7 +105,6 @@ Route::middleware(['auth', 'verified.phone', 'onboarding'])->group(function () {
 
     Route::get('/advice', AdviceList::class)->name('advice.index');
     Route::get('/advice/{advice}', AdviceDetail::class)->name('advice.detail');
-    Route::post('/advice/{advice}/rate', [AiAdviceController::class, 'rate'])->name('advice.rate');
 
     Route::prefix('settings')->name('settings.')->group(function () {
         Route::get('/', SettingsPage::class)->name('index');
