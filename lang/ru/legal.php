@@ -4,6 +4,7 @@ return [
     'legal' => 'Правовая информация',
 
     'seller_requisites' => ':name, ИНН :inn, плательщик НПД',
+    'seller_requisites_with_address' => ':requisites, адрес: :address',
     'seller_pending' => 'самозанятый исполнитель, реквизиты будут опубликованы до начала приёма платежей',
     'seller_inn_pending' => 'будет указан до начала приёма платежей',
 
