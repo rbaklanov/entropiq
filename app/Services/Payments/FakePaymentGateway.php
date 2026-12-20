@@ -5,6 +5,7 @@ namespace App\Services\Payments;
 use App\Actions\CompletePayment;
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\PaymentStatus;
+use App\Enums\RefundState;
 use App\Models\Payment;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -36,5 +37,10 @@ class FakePaymentGateway implements PaymentGatewayInterface
     public function refund(Payment $payment, int $amount): string
     {
         return 'fake_'.Str::uuid()->toString();
+    }
+
+    public function refundState(Payment $payment): RefundState
+    {
+        return RefundState::Finished;
     }
 }

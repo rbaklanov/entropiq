@@ -4,10 +4,12 @@ use App\Actions\CompletePayment;
 use App\Actions\RefundPayment;
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\PaymentStatus;
+use App\Enums\RefundState;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
 use App\Exceptions\PaymentGatewayException;
 use App\Livewire\Settings\SubscriptionPage;
+use App\Mail\RefundAttentionMail;
 use App\Mail\RenewalReminderMail;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -74,6 +76,11 @@ function failingGateway(): PaymentGatewayInterface
         {
             throw new PaymentGatewayException('refund failed');
         }
+
+        public function refundState(Payment $payment): RefundState
+        {
+            throw new PaymentGatewayException('refund state unavailable');
+        }
     };
 }
 
@@ -104,7 +111,62 @@ function gatewayReporting(PaymentStatus $state): PaymentGatewayInterface
         {
             return 'req-1';
         }
+
+        public function refundState(Payment $payment): RefundState
+        {
+            return RefundState::Processing;
+        }
     };
+}
+
+function gatewayWithRefundState(RefundState $state): PaymentGatewayInterface
+{
+    return new class($state) implements PaymentGatewayInterface
+    {
+        public function __construct(private readonly RefundState $state) {}
+
+        public function provider(): string
+        {
+            return 'robokassa';
+        }
+
+        public function checkoutUrl(Payment $payment): string
+        {
+            return 'https://example.com';
+        }
+
+        public function chargeRecurring(Payment $payment): void {}
+
+        public function paymentState(Payment $payment): PaymentStatus
+        {
+            return $payment->status;
+        }
+
+        public function refund(Payment $payment, int $amount): string
+        {
+            return 'req-1';
+        }
+
+        public function refundState(Payment $payment): RefundState
+        {
+            return $this->state;
+        }
+    };
+}
+
+/** @return array{User, Subscription, Payment} */
+function pendingRefund(int $amount = 9900, string $requestedAt = '2026-10-19 11:00'): array
+{
+    [$user, $subscription, $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+
+    $payment->update([
+        'status' => PaymentStatus::RefundPending,
+        'refund_request_id' => 'req-1',
+        'refund_requested_amount' => $amount,
+        'refund_requested_at' => $requestedAt,
+    ]);
+
+    return [$user, $subscription, $payment];
 }
 
 /** @return array{User, Subscription, Payment} */
@@ -316,7 +378,7 @@ describe('refund amount under the offer', function () {
 });
 
 describe('refunding a payment', function () {
-    it('refunds through the gateway, marks the payment and ends Premium', function () {
+    it('creates a refund request, turns off auto renewal and keeps Premium until the refund is done', function () {
         [$user, $subscription, $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
         $payment->update(['paid_at' => now()->subDay()]);
 
@@ -324,11 +386,38 @@ describe('refunding a payment', function () {
 
         $payment->refresh();
 
+        expect($payment->status)->toBe(PaymentStatus::RefundPending)
+            ->and($payment->refunded_amount)->toBe(0)
+            ->and($payment->refund_requested_amount)->toBe(9900)
+            ->and($payment->refund_requested_at)->not->toBeNull()
+            ->and($payment->refund_request_id)->toStartWith('fake_')
+            ->and($subscription->fresh()->auto_renew)->toBeFalse()
+            ->and($user->fresh()->isPremium())->toBeTrue();
+    });
+
+    it('marks the payment refunded and ends Premium once the provider finishes the refund', function () {
+        [$user, $subscription, $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['paid_at' => now()->subDay()]);
+
+        $this->artisan('payments:refund', ['payment' => $payment->id, '--force' => true])->assertSuccessful();
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+
+        $payment->refresh();
+
         expect($payment->status)->toBe(PaymentStatus::Refunded)
             ->and($payment->refunded_amount)->toBe(9900)
-            ->and($payment->refund_request_id)->toStartWith('fake_')
+            ->and($payment->refund_requested_amount)->toBeNull()
+            ->and($payment->refunded_at)->not->toBeNull()
             ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Cancelled)
             ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
+    });
+
+    it('refuses a second refund while the first one is pending', function () {
+        [, , $payment] = pendingRefund();
+
+        $this->artisan('payments:refund', ['payment' => $payment->id, '--force' => true])->assertFailed();
+
+        expect($payment->fresh()->refund_request_id)->toBe('req-1');
     });
 
     it('takes a manual amount in rubles', function () {
@@ -337,6 +426,10 @@ describe('refunding a payment', function () {
         $this->artisan('payments:refund', ['payment' => $payment->id, '--amount' => '50,50', '--force' => true])
             ->expectsOutputToContain('Issue a new receipt for the kept 48,50 ₽')
             ->assertSuccessful();
+
+        expect($payment->fresh()->refund_requested_amount)->toBe(5050);
+
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
 
         expect($payment->fresh()->refunded_amount)->toBe(5050);
     });
@@ -367,6 +460,91 @@ describe('refunding a payment', function () {
         $this->artisan('payments:refund', ['payment' => $payment->id, '--amount' => '500', '--force' => true])->assertFailed();
 
         expect($payment->fresh()->refunded_amount)->toBe(0);
+    });
+});
+
+describe('checking pending refunds', function () {
+    beforeEach(function () {
+        Mail::fake();
+        config()->set('services.admin.email', 'admin@example.test');
+    });
+
+    it('keeps a processing refund pending and Premium active', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Processing));
+        [$user, , $payment] = pendingRefund();
+
+        $this->artisan('payments:sync-refunds')->expectsOutputToContain('processing')->assertSuccessful();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and($user->fresh()->isPremium())->toBeTrue();
+        Mail::assertNothingSent();
+    });
+
+    it('alerts the administrator once a day about a refund processing for more than 3 days', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Processing));
+        [, , $payment] = pendingRefund(requestedAt: '2026-10-15 11:00');
+
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+
+        Mail::assertSent(RefundAttentionMail::class, 1);
+        Mail::assertSent(RefundAttentionMail::class, fn (RefundAttentionMail $mail) => ! $mail->cancelled
+            && $mail->payment->is($payment)
+            && $mail->hasTo('admin@example.test'));
+    });
+
+    it('restores a cancelled refund, keeps Premium and alerts the administrator', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Canceled));
+        [$user, , $payment] = pendingRefund(amount: 5050);
+
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+
+        $payment->refresh();
+
+        expect($payment->status)->toBe(PaymentStatus::Completed)
+            ->and($payment->refunded_amount)->toBe(0)
+            ->and($payment->refund_requested_amount)->toBeNull()
+            ->and($user->fresh()->isPremium())->toBeTrue();
+        Mail::assertSent(RefundAttentionMail::class, fn (RefundAttentionMail $mail) => $mail->cancelled && $mail->amount === 5050);
+    });
+
+    it('names the payment, the amount and the request in the alert', function () {
+        [, , $payment] = pendingRefund(amount: 5050);
+
+        $mail = new RefundAttentionMail($payment, 5050, cancelled: true);
+
+        $mail->assertSeeInText("#{$payment->id}")
+            ->assertSeeInText('50,50 ₽')
+            ->assertSeeInText('req-1')
+            ->assertSeeInText('19.10.2026 11:00');
+        expect($mail->envelope()->subject)->toContain('отменена');
+    });
+
+    it('allows a new refund after a cancelled one', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Canceled));
+        [, , $payment] = pendingRefund();
+        $payment->update(['paid_at' => now()->subDay()]);
+
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+        $this->artisan('payments:refund', ['payment' => $payment->id, '--force' => true])->assertSuccessful();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending);
+    });
+
+    it('keeps the refund pending and fails when the provider does not answer', function () {
+        $this->app->instance(PaymentGatewayInterface::class, failingGateway());
+        [, , $payment] = pendingRefund();
+
+        $this->artisan('payments:sync-refunds')->assertFailed();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending);
+    });
+
+    it('leaves finished and completed payments alone', function () {
+        $this->app->instance(PaymentGatewayInterface::class, failingGateway());
+        paidSubscription();
+
+        $this->artisan('payments:sync-refunds')->expectsOutputToContain('Checked 0 pending refunds')->assertSuccessful();
     });
 });
 

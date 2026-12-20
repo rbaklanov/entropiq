@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\PaymentStatus;
+use App\Enums\RefundState;
 use App\Enums\SubscriptionPlan;
 use App\Exceptions\PaymentGatewayException;
 use App\Integrations\Robokassa\Requests\CreateRefundRequest;
 use App\Integrations\Robokassa\Requests\OperationStateRequest;
 use App\Integrations\Robokassa\Requests\RecurringPaymentRequest;
+use App\Integrations\Robokassa\Requests\RefundStateRequest;
 use App\Integrations\Robokassa\RobokassaConnector;
 use App\Integrations\Robokassa\RobokassaCredentials;
 use App\Integrations\Robokassa\RobokassaRefundConnector;
@@ -316,4 +318,49 @@ describe('refund', function () {
 
         expect($payment->fresh()->status)->toBe(PaymentStatus::Completed);
     });
+});
+
+describe('refund state', function () {
+    it('reads the refund request label', function (string $label, RefundState $expected) {
+        $payment = Payment::factory()->for(User::factory())->create(['refund_request_id' => 'cf15fd52-d2d1-4fc4-b9c0-25310e3bdded']);
+
+        $mockClient = new MockClient([
+            RefundStateRequest::class => MockResponse::make(['requestId' => 'cf15fd52-d2d1-4fc4-b9c0-25310e3bdded', 'amount' => 99.000000, 'label' => $label]),
+        ]);
+
+        expect(robokassaGateway($mockClient)->refundState($payment))->toBe($expected);
+
+        $mockClient->assertSent(fn (RefundStateRequest $request, $response) => $response->getPendingRequest()->getUrl() === 'https://services.robokassa.ru/RefundService/Refund/GetState'
+            && $response->getPendingRequest()->query()->all() === ['id' => 'cf15fd52-d2d1-4fc4-b9c0-25310e3bdded']);
+    })->with([
+        'finished' => ['finished', RefundState::Finished],
+        'processing' => ['processing', RefundState::Processing],
+        'canceled' => ['canceled', RefundState::Canceled],
+    ]);
+
+    it('fails for an unknown request id', function () {
+        $payment = Payment::factory()->for(User::factory())->create(['refund_request_id' => 'missing']);
+
+        $mockClient = new MockClient([
+            RefundStateRequest::class => MockResponse::make(['message' => 'Id is invalid or request id does not exist'], 400),
+        ]);
+
+        robokassaGateway($mockClient)->refundState($payment);
+    })->throws(PaymentGatewayException::class, 'Id is invalid or request id does not exist');
+
+    it('fails for an undocumented label', function () {
+        $payment = Payment::factory()->for(User::factory())->create(['refund_request_id' => 'req-1']);
+
+        $mockClient = new MockClient([
+            RefundStateRequest::class => MockResponse::make(['requestId' => 'req-1', 'amount' => 99, 'label' => 'rejected']),
+        ]);
+
+        robokassaGateway($mockClient)->refundState($payment);
+    })->throws(PaymentGatewayException::class, 'unknown refund state "rejected"');
+
+    it('fails without a refund request', function () {
+        $payment = Payment::factory()->for(User::factory())->create(['refund_request_id' => null]);
+
+        robokassaGateway(new MockClient([]))->refundState($payment);
+    })->throws(PaymentGatewayException::class, 'has no refund request');
 });

@@ -27,4 +27,13 @@ return [
     'reminder_text' => 'On :date, :amount ₽ will be charged to your card for the next period of Entropiq Premium.',
     'reminder_cancel' => 'If you do not want to renew, turn off auto renewal in Settings, Subscription. Premium stays until the end of the paid period.',
     'reminder_button' => 'Manage subscription',
+
+    'refund_alert_cancelled_subject' => ':app: refund request for payment #:payment was cancelled',
+    'refund_alert_cancelled_heading' => 'Refund not made',
+    'refund_alert_cancelled_text' => 'Robokassa reports that the refund request for :amount ₽ on payment #:payment (request :request of :date) was cancelled. The payment counts as paid again, and the user keeps Premium.',
+    'refund_alert_cancelled_next' => 'If the refund is still needed, find the reason in the Robokassa account and create a new request with payments:refund.',
+    'refund_alert_stuck_subject' => ':app: refund for payment #:payment is still processing',
+    'refund_alert_stuck_heading' => 'Refund not finished',
+    'refund_alert_stuck_text' => 'The refund request for :amount ₽ on payment #:payment (request :request of :date) has been processing for more than :days days. The user keeps Premium until the refund is done.',
+    'refund_alert_stuck_next' => 'Check the request in the Robokassa account or contact their support.',
 ];

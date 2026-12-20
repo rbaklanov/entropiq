@@ -64,13 +64,13 @@ class RefundPayment
         $requestId = $this->gateway->refund($payment, $amount);
 
         $payment->update([
-            'refunded_amount' => $payment->refunded_amount + $amount,
             'refund_request_id' => $requestId,
-            'refunded_at' => now(),
-            'status' => PaymentStatus::Refunded,
+            'refund_requested_amount' => $amount,
+            'refund_requested_at' => now(),
+            'status' => PaymentStatus::RefundPending,
         ]);
 
-        $this->subscriptions->revoke($payment->user);
+        $this->subscriptions->disableAutoRenew($payment->user);
 
         return $payment;
     }
@@ -79,7 +79,7 @@ class RefundPayment
     {
         return ! Payment::query()
             ->where('subscription_id', $payment->subscription_id)
-            ->where('status', PaymentStatus::Completed)
+            ->whereIn('status', [PaymentStatus::Completed, PaymentStatus::RefundPending])
             ->where('paid_at', '>', $payment->paid_at)
             ->exists();
     }

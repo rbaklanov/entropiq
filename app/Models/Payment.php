@@ -15,8 +15,10 @@ use Illuminate\Support\Carbon;
  * @property PaymentStatus $status
  * @property ?Carbon $paid_at
  * @property ?Carbon $refunded_at
+ * @property ?Carbon $refund_requested_at
  * @property int $amount
  * @property int $refunded_amount
+ * @property ?int $refund_requested_amount
  * @property ?SubscriptionPlan $plan
  * @property bool $is_recurring
  */
@@ -33,6 +35,7 @@ class Payment extends Model
         'parent_payment_id',
         'amount',
         'refunded_amount',
+        'refund_requested_amount',
         'currency_code',
         'provider',
         'provider_payment_id',
@@ -40,6 +43,7 @@ class Payment extends Model
         'status',
         'paid_at',
         'refunded_at',
+        'refund_requested_at',
     ];
 
     /** @return array<string, string> */
@@ -48,11 +52,13 @@ class Payment extends Model
         return [
             'amount' => 'integer',
             'refunded_amount' => 'integer',
+            'refund_requested_amount' => 'integer',
             'plan' => SubscriptionPlan::class,
             'is_recurring' => 'boolean',
             'status' => PaymentStatus::class,
             'paid_at' => 'datetime',
             'refunded_at' => 'datetime',
+            'refund_requested_at' => 'datetime',
         ];
     }
 
