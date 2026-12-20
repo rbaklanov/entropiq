@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Contracts\AiAdviceServiceInterface;
+use App\Enums\AdviceSource;
 use App\Models\AiAdvice;
 use App\Models\User;
 use Illuminate\Console\Command;
@@ -14,7 +15,7 @@ class AdviceStatsCommand extends Command
     protected $signature = 'advice:stats
                             {--days= : Only count advice generated in the last N days}';
 
-    protected $description = 'Show how users rate advice, grouped by rule';
+    protected $description = 'Show how users rate advice and how much of it came from templates, grouped by rule';
 
     public function handle(AiAdviceServiceInterface $adviceService): int
     {
@@ -28,7 +29,7 @@ class AdviceStatsCommand extends Command
 
         $advices = AiAdvice::query()
             ->when($days !== null, fn ($query) => $query->where('generated_at', '>=', Carbon::today()->subDays((int) $days - 1)))
-            ->get(['user_id', 'basis_data', 'rating']);
+            ->get(['user_id', 'basis_data', 'source', 'rating']);
 
         $period = $days === null ? 'all time' : "the last {$days} day(s)";
         $this->info("Advice ratings for {$period}...");
@@ -45,10 +46,11 @@ class AdviceStatsCommand extends Command
             ->map(fn (Collection $ruleAdvices, string $ruleKey) => $this->row($ruleKey, $ruleAdvices, $adviceService))
             ->values();
 
-        $this->table(['Rule', 'Advices', 'Rated', 'Helpful', 'Unhelpful', 'Helpful share', 'Muted users'], $rows);
+        $this->table(['Rule', 'Advices', 'Templates', 'Rated', 'Helpful', 'Unhelpful', 'Helpful share', 'Muted users'], $rows);
 
         $rated = $advices->whereIn('rating', [AiAdvice::RATING_HELPFUL, AiAdvice::RATING_UNHELPFUL])->count();
         $this->comment("Rated {$rated} of {$advices->count()} advice(s).");
+        $this->comment($this->sourceSummary($advices));
 
         return self::SUCCESS;
     }
@@ -71,11 +73,29 @@ class AdviceStatsCommand extends Command
         return [
             $ruleKey,
             $ruleAdvices->count(),
+            $ruleAdvices->where('source', AdviceSource::Template)->count(),
             $rated,
             $helpful,
             $unhelpful,
             $rated > 0 ? round($helpful / $rated * 100).'%' : '—',
             $mutedUsers,
         ];
+    }
+
+    /** @param  Collection<int, AiAdvice>  $advices */
+    private function sourceSummary(Collection $advices): string
+    {
+        $templates = $advices->where('source', AdviceSource::Template)->count();
+        $known = $advices->whereNotNull('source')->count();
+        $unknown = $advices->count() - $known;
+        $share = $known > 0 ? round($templates / $known * 100).'%' : '—';
+
+        $summary = "Templates: {$templates} of {$known} advice(s) with a known source ({$share}).";
+
+        if ($unknown > 0) {
+            $summary .= " Source unknown for {$unknown} advice(s) generated before it was recorded.";
+        }
+
+        return $summary;
     }
 }

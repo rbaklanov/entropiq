@@ -51,6 +51,7 @@ class AiAdviceService implements AiAdviceServiceInterface
                 'title' => $text['title'],
                 'body' => $text['body'],
                 'basis_data' => $payload->basisData,
+                'source' => $text['source'],
                 'is_read' => false,
                 'generated_at' => Carbon::now(),
             ]);

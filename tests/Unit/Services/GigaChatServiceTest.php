@@ -2,6 +2,7 @@
 
 use App\Contracts\LlmServiceInterface;
 use App\Dto\AdvicePayload;
+use App\Enums\AdviceSource;
 use App\Integrations\GigaChat\GigaChatOAuthConnector;
 use App\Integrations\GigaChat\Requests\ChatCompletionRequest;
 use App\Integrations\GigaChat\Requests\GetAccessTokenRequest;
@@ -68,7 +69,8 @@ describe('GigaChatService', function () {
 
         $result = $service->generateAdviceText($this->payload);
 
-        expect($result['title'])->toBe('Оптимизируйте расходы в «Кафе»')
+        expect($result['source'])->toBe(AdviceSource::Llm)
+            ->and($result['title'])->toBe('Оптимизируйте расходы в «Кафе»')
             ->and($result['body'])->toBe('В этом месяце вы потратили 15 000 ₽ на кафе. Попробуйте готовить дома.');
 
         $mockClient->assertSent(GetAccessTokenRequest::class);
@@ -158,7 +160,8 @@ describe('GigaChatService', function () {
 
         $result = $service->generateAdviceText($this->payload);
 
-        expect($result['title'])->toBe('Расходы в категории «Кафе» растут')
+        expect($result['source'])->toBe(AdviceSource::Template)
+            ->and($result['title'])->toBe('Расходы в категории «Кафе» растут')
             ->and($result['body'])->toContain('15 000 ₽ в категории «Кафе»');
     });
 
@@ -175,7 +178,8 @@ describe('GigaChatService', function () {
 
         $result = $service->generateAdviceText($this->payload);
 
-        expect($result['title'])->toBe('Расходы в категории «Кафе» растут');
+        expect($result['source'])->toBe(AdviceSource::Template)
+            ->and($result['title'])->toBe('Расходы в категории «Кафе» растут');
     });
 
     it('falls back to FakeLlmService when chat completion fails with server error', function () {
@@ -192,7 +196,8 @@ describe('GigaChatService', function () {
 
         $result = $service->generateAdviceText($this->payload);
 
-        expect($result['title'])->toBe('Расходы в категории «Кафе» растут');
+        expect($result['source'])->toBe(AdviceSource::Template)
+            ->and($result['title'])->toBe('Расходы в категории «Кафе» растут');
     });
 
     it('falls back to FakeLlmService when response cannot be parsed as advice json', function () {
@@ -213,7 +218,8 @@ describe('GigaChatService', function () {
 
         $result = $service->generateAdviceText($this->payload);
 
-        expect($result['title'])->toBe('Расходы в категории «Кафе» растут');
+        expect($result['source'])->toBe(AdviceSource::Template)
+            ->and($result['title'])->toBe('Расходы в категории «Кафе» растут');
     });
 
     it('resolves GigaChatService or FakeLlmService from container based on config', function () {

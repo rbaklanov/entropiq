@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\LlmServiceInterface;
 use App\Dto\AdvicePayload;
+use App\Enums\AdviceSource;
 use App\Support\Money;
 
 class FakeLlmService implements LlmServiceInterface
@@ -35,7 +36,7 @@ class FakeLlmService implements LlmServiceInterface
     ];
 
     /**
-     * @return array{title: string, body: string}
+     * @return array{title: string, body: string, source: AdviceSource}
      */
     public function generateAdviceText(AdvicePayload $payload): array
     {
@@ -45,12 +46,14 @@ class FakeLlmService implements LlmServiceInterface
             return [
                 'title' => $payload->title,
                 'body' => $payload->body,
+                'source' => AdviceSource::Template,
             ];
         }
 
         return [
             'title' => $this->interpolate($template['title'], $payload),
             'body' => $this->interpolate($template['body'], $payload),
+            'source' => AdviceSource::Template,
         ];
     }
 
