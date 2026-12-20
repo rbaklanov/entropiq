@@ -11,11 +11,12 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-function configureSeller(?string $inn = '123456789012'): void
+function configureSeller(?string $inn = '123456789012', ?string $address = null): void
 {
     config()->set('app.seller', [
         'name' => 'Бакланова Елизавета Романовна',
         'inn' => $inn,
+        'address' => $address,
         'phone' => null,
         'email' => 'support@entropiq.ru',
     ]);
@@ -101,6 +102,49 @@ describe('personal data consent document', function () {
         $this->get('/')->assertOk()
             ->assertSee(route('offer'), false)
             ->assertSee(route('consent'), false);
+    });
+});
+
+describe('operator address', function () {
+    it('names the address in the consent, the privacy policy and the offer', function (string $url) {
+        configureSeller(address: 'г. Москва, ул. Примерная, д. 1, кв. 2');
+        app()->setLocale('ru');
+
+        $this->get($url)->assertOk()
+            ->assertSee('Бакланова Елизавета Романовна, ИНН 123456789012, плательщик НПД, адрес: г. Москва, ул. Примерная, д. 1, кв. 2');
+    })->with(['/consent', '/privacy', '/offer']);
+
+    it('keeps the address out of the footer', function () {
+        configureSeller(address: 'г. Москва, ул. Примерная, д. 1, кв. 2');
+        app()->setLocale('ru');
+
+        $this->get('/')->assertOk()
+            ->assertSee('Бакланова Елизавета Романовна, ИНН 123456789012, плательщик НПД')
+            ->assertDontSee('ул. Примерная');
+    });
+
+    it('leaves the address out while it is not configured', function () {
+        configureSeller();
+        app()->setLocale('ru');
+
+        $this->get('/consent')->assertOk()->assertDontSee('адрес:');
+    });
+
+    it('shows the pending notice instead of a lone address without the name', function () {
+        configureSeller(address: 'г. Москва, ул. Примерная, д. 1, кв. 2');
+        config()->set('app.seller.name', null);
+        app()->setLocale('ru');
+
+        $this->get('/consent')->assertOk()
+            ->assertSee('реквизиты будут опубликованы')
+            ->assertDontSee('ул. Примерная');
+    });
+
+    it('names the address in English', function () {
+        configureSeller(address: 'Moscow, Primernaya st. 1, apt. 2');
+        app()->setLocale('en');
+
+        $this->get('/consent')->assertOk()->assertSee('address: Moscow, Primernaya st. 1, apt. 2');
     });
 });
 

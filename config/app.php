@@ -137,6 +137,7 @@ return [
     'seller' => [
         'name' => env('SELLER_NAME'),
         'inn' => env('SELLER_INN'),
+        'address' => env('SELLER_ADDRESS'),
         'phone' => env('SELLER_PHONE'),
         'email' => env('SELLER_EMAIL', 'support@entropiq.ru'),
     ],
