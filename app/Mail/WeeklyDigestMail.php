@@ -6,15 +6,21 @@ use App\Enums\TransactionType;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
 
-class WeeklyDigestMail extends Mailable
+class WeeklyDigestMail extends Mailable implements ShouldQueueAfterCommit
 {
     use Queueable, SerializesModels;
+
+    public int $tries = 3;
+
+    /** @var array<int, int> */
+    public array $backoff = [60, 300];
 
     /** @var array{total_income: int, total_expense: int, balance: int, transactions_count: int, top_categories: array<int, array{name: string, total: int}>} */
     public readonly array $digest;

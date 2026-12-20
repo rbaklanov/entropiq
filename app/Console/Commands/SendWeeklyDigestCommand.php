@@ -48,10 +48,12 @@ class SendWeeklyDigestCommand extends Command
         foreach ($recipients as $user) {
             $this->info("Sending to user #{$user->id}...");
 
-            Mail::to($user->email)->send(new WeeklyDigestMail($user, $from, $to));
+            Mail::to($user->email)
+                ->locale($user->locale->value)
+                ->send(new WeeklyDigestMail($user, $from, $to));
         }
 
-        $this->comment("Sent {$recipients->count()} digest(s).");
+        $this->comment("Queued {$recipients->count()} digest(s).");
 
         return self::SUCCESS;
     }

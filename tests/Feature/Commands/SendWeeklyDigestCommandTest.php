@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Locale;
 use App\Mail\WeeklyDigestMail;
 use App\Models\Category;
 use App\Models\NotificationSetting;
@@ -11,6 +12,17 @@ use Illuminate\Support\Facades\Mail;
 uses(RefreshDatabase::class);
 
 describe('digest:send command', function () {
+    it('queues the digest in the language of the user', function () {
+        Mail::fake();
+
+        $user = User::factory()->withVerifiedEmail()->create(['locale' => Locale::En]);
+        NotificationSetting::factory()->for($user)->create(['email_weekly' => true]);
+
+        $this->artisan('digest:send')->assertSuccessful();
+
+        Mail::assertQueued(WeeklyDigestMail::class, fn (WeeklyDigestMail $mail) => $mail->locale === 'en');
+    });
+
     it('sends digest to users with email_weekly enabled', function () {
         Mail::fake();
 
@@ -27,7 +39,7 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Sending digest to 1 user(s)');
 
-        Mail::assertSent(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $user->id);
+        Mail::assertQueued(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $user->id);
     });
 
     it('skips users with email_weekly disabled', function () {
@@ -39,7 +51,7 @@ describe('digest:send command', function () {
         $this->artisan('digest:send')
             ->assertSuccessful();
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('sends to users without notification settings (defaults are enabled)', function () {
@@ -51,7 +63,7 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Sending digest to 1 user(s)');
 
-        Mail::assertSent(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $user->id);
+        Mail::assertQueued(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $user->id);
     });
 
     it('sends only to specific user with --user option', function () {
@@ -67,8 +79,8 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Sending digest to 1 user(s)');
 
-        Mail::assertSent(WeeklyDigestMail::class, 1);
-        Mail::assertSent(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $target->id);
+        Mail::assertQueued(WeeklyDigestMail::class, 1);
+        Mail::assertQueued(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $target->id);
     });
 
     it('includes correct digest data', function () {
@@ -94,7 +106,7 @@ describe('digest:send command', function () {
 
         $this->artisan('digest:send')->assertSuccessful();
 
-        Mail::assertSent(WeeklyDigestMail::class, function ($mail) {
+        Mail::assertQueued(WeeklyDigestMail::class, function ($mail) {
             expect($mail->digest['total_income'])->toBe(100000);
             expect($mail->digest['total_expense'])->toBe(30000);
             expect($mail->digest['balance'])->toBe(70000);
@@ -111,7 +123,7 @@ describe('digest:send command', function () {
 
         $this->artisan('digest:send')->assertSuccessful();
 
-        Mail::assertSent(WeeklyDigestMail::class, fn ($mail) => $mail->hasTo('person@example.com') && $mail->user->id === $user->id);
+        Mail::assertQueued(WeeklyDigestMail::class, fn ($mail) => $mail->hasTo('person@example.com') && $mail->user->id === $user->id);
     });
 
     it('skips users without a verified email and reports how many', function () {
@@ -126,8 +138,8 @@ describe('digest:send command', function () {
             ->expectsOutputToContain('Skipped 2 user(s) without a verified email.')
             ->expectsOutputToContain('Sending digest to 1 user(s)');
 
-        Mail::assertSent(WeeklyDigestMail::class, 1);
-        Mail::assertSent(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $withEmail->id);
+        Mail::assertQueued(WeeklyDigestMail::class, 1);
+        Mail::assertQueued(WeeklyDigestMail::class, fn ($mail) => $mail->user->id === $withEmail->id);
     });
 
     it('sends nothing when no user has an email', function () {
@@ -139,7 +151,7 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Skipped 2 user(s) without a verified email.');
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('never sends to placeholder addresses', function () {
@@ -149,7 +161,7 @@ describe('digest:send command', function () {
 
         $this->artisan('digest:send')->assertSuccessful();
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('skips a specific user without email', function () {
@@ -161,7 +173,7 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Skipped 1 user(s) without a verified email.');
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('skips users whose email is not verified yet', function () {
@@ -173,6 +185,6 @@ describe('digest:send command', function () {
             ->assertSuccessful()
             ->expectsOutputToContain('Skipped 1 user(s) without a verified email.');
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 });

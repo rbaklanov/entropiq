@@ -74,7 +74,7 @@ describe('ChangeUserEmail', function () {
         expect($user->fresh()->email)->toBe('new@example.com')
             ->and($user->fresh()->email_verified_at)->toBeNull();
 
-        Mail::assertSent(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('new@example.com'));
+        Mail::assertQueued(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('new@example.com'));
     });
 
     it('does nothing when the address is unchanged', function () {
@@ -84,7 +84,7 @@ describe('ChangeUserEmail', function () {
         app(ChangeUserEmail::class)->execute($user, 'SAME@example.com');
 
         expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('clears the address and its verification without sending mail', function () {
@@ -95,7 +95,7 @@ describe('ChangeUserEmail', function () {
 
         expect($user->fresh()->email)->toBeNull()
             ->and($user->fresh()->email_verified_at)->toBeNull();
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 });
 
@@ -106,7 +106,7 @@ describe('SendEmailVerification', function () {
 
         expect(app(SendEmailVerification::class)->execute($user))->toBeTrue();
 
-        Mail::assertSent(VerifyEmailMail::class, function (VerifyEmailMail $mail) use ($user) {
+        Mail::assertQueued(VerifyEmailMail::class, function (VerifyEmailMail $mail) use ($user) {
             return str_contains($mail->verificationUrl, '/email/verify/'.$user->id.'/'.sha1('person@example.com'))
                 && str_contains($mail->verificationUrl, 'signature=')
                 && str_contains($mail->verificationUrl, 'expires=');
@@ -124,7 +124,7 @@ describe('SendEmailVerification', function () {
         Mail::fake();
 
         expect(app(SendEmailVerification::class)->execute(User::factory()->create()))->toBeFalse();
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('renders the confirmation mail', function () {
@@ -222,7 +222,7 @@ describe('profile page', function () {
         expect($user->fresh()->email)->toBe('anna@example.com')
             ->and($user->fresh()->hasVerifiedEmail())->toBeFalse();
 
-        Mail::assertSent(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('anna@example.com'));
+        Mail::assertQueued(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('anna@example.com'));
     });
 
     it('validates the address format', function () {
@@ -258,7 +258,7 @@ describe('profile page', function () {
 
         expect($user->fresh()->name)->toBe('Anna B')
             ->and($user->fresh()->hasVerifiedEmail())->toBeTrue();
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('shows the unverified status and resends the confirmation', function () {
@@ -271,7 +271,7 @@ describe('profile page', function () {
             ->assertSee(__('settings.email_unverified'))
             ->call('resendVerification');
 
-        Mail::assertSent(VerifyEmailMail::class, 1);
+        Mail::assertQueued(VerifyEmailMail::class, 1);
     });
 
     it('limits resending to once a minute', function () {
@@ -284,7 +284,7 @@ describe('profile page', function () {
             ->call('resendVerification')
             ->call('resendVerification');
 
-        Mail::assertSent(VerifyEmailMail::class, 1);
+        Mail::assertQueued(VerifyEmailMail::class, 1);
     });
 
     it('shows the verified status', function () {
@@ -345,7 +345,7 @@ describe('API', function () {
             ->assertJsonPath('data.email', 'anna@example.com')
             ->assertJsonPath('data.email_verified_at', null);
 
-        Mail::assertSent(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('anna@example.com'));
+        Mail::assertQueued(VerifyEmailMail::class, fn ($mail) => $mail->hasTo('anna@example.com'));
         expect($user->fresh()->email)->toBe('anna@example.com');
     });
 

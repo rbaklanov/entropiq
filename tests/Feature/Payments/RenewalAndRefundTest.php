@@ -3,6 +3,7 @@
 use App\Actions\CompletePayment;
 use App\Actions\RefundPayment;
 use App\Contracts\PaymentGatewayInterface;
+use App\Enums\Locale;
 use App\Enums\PaymentStatus;
 use App\Enums\RefundState;
 use App\Enums\SubscriptionPlan;
@@ -306,11 +307,21 @@ describe('while recurring payments are off', function () {
 
         $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 });
 
 describe('renewal reminders', function () {
+    it('queues the reminder in the language of the user', function () {
+        Mail::fake();
+        $user = User::factory()->withVerifiedEmail()->create(['subscription_plan' => SubscriptionPlan::Monthly, 'locale' => Locale::En]);
+        paidSubscription(endsAt: '2026-10-21 12:00', user: $user);
+
+        $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
+
+        Mail::assertQueued(RenewalReminderMail::class, fn (RenewalReminderMail $mail) => $mail->locale === 'en');
+    });
+
     it('emails a confirmed address three days before the charge, once', function () {
         Mail::fake();
         $user = User::factory()->withVerifiedEmail('buyer@example.com')->create(['subscription_plan' => SubscriptionPlan::Monthly]);
@@ -319,8 +330,8 @@ describe('renewal reminders', function () {
         $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
         $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
 
-        Mail::assertSent(RenewalReminderMail::class, 1);
-        Mail::assertSent(RenewalReminderMail::class, fn (RenewalReminderMail $mail) => $mail->hasTo('buyer@example.com'));
+        Mail::assertQueued(RenewalReminderMail::class, 1);
+        Mail::assertQueued(RenewalReminderMail::class, fn (RenewalReminderMail $mail) => $mail->hasTo('buyer@example.com'));
 
         expect($subscription->fresh()->renewal_reminder_sent_at)->not->toBeNull();
     });
@@ -333,7 +344,7 @@ describe('renewal reminders', function () {
 
         $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
 
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('renders the amount and the date in the reminder', function () {
@@ -477,7 +488,7 @@ describe('checking pending refunds', function () {
 
         expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending)
             ->and($user->fresh()->isPremium())->toBeTrue();
-        Mail::assertNothingSent();
+        Mail::assertNothingOutgoing();
     });
 
     it('alerts the administrator once a day about a refund processing for more than 3 days', function () {
