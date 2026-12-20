@@ -16,7 +16,6 @@ class CategoryFactory extends Factory
             'name' => ['ru' => fake()->word(), 'en' => fake()->word()],
             'type' => fake()->randomElement(TransactionType::cases()),
             'icon' => fake()->randomElement(['cart', 'home', 'car', 'food', 'health', 'gift']),
-            'color' => fake()->hexColor(),
             'is_system' => false,
             'is_savings' => false,
             'user_id' => null,

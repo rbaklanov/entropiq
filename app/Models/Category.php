@@ -24,7 +24,6 @@ class Category extends Model
         'name',
         'type',
         'icon',
-        'color',
         'is_system',
         'is_savings',
         'user_id',

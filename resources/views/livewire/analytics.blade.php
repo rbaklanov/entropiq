@@ -97,7 +97,6 @@
                                     <span aria-hidden="true" class="h-2.5 w-2.5 shrink-0 rounded-full" style="background-color: var(--color-{{ $categorySwatches[$expense['category_id']] ?? 'gray-300' }})"></span>
                                     <x-category-icon
                                         :icon="$expense['category_icon'] ?? '📦'"
-                                        :color="$expense['category_color'] ?? null"
                                         size="sm"
                                     />
                                     <span class="text-sm font-medium text-gray-900 truncate">

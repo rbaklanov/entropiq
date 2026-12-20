@@ -73,7 +73,6 @@ class Dashboard extends Component
                 return [
                     'name' => $category ? $category->localizedName() : '—',
                     'icon' => $category ? $category->icon : '📦',
-                    'color' => $category ? $category->color : '#6366F1',
                     'total' => $item['total'],
                     'count' => $item['count'],
                 ];

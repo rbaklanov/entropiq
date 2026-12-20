@@ -1,12 +1,10 @@
 @props([
     'icon' => '📦',
-    'color' => null,
     'size' => 'md',
     'inverse' => false,
 ])
 
 @php
-    // The stored category colour is no longer shown: icons are drawn in ink like the rest of the interface.
     [$box, $glyph] = match($size) {
         'lg' => ['h-12 w-12', 'h-6 w-6 text-xl'],
         'md' => ['h-10 w-10', 'h-5 w-5 text-lg'],

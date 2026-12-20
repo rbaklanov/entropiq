@@ -9,6 +9,26 @@ export function themeColor(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
 }
 
+// Calls back when the appearance switch or the system theme toggles the .dark class on <html>.
+// Charts read colours once, so they need this to repaint without a page reload.
+export function onThemeChange(callback) {
+    const root = document.documentElement;
+    let dark = root.classList.contains('dark');
+
+    const observer = new MutationObserver(() => {
+        const nowDark = root.classList.contains('dark');
+
+        if (nowDark !== dark) {
+            dark = nowDark;
+            callback();
+        }
+    });
+
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+
+    return () => observer.disconnect();
+}
+
 // Matches the server side MoneyDisplay format: space between thousands, dot before kopecks.
 function formatKopecks(kopecks, signed) {
     const sign = kopecks < 0 ? '−' : (signed && kopecks > 0 ? '+' : '');
