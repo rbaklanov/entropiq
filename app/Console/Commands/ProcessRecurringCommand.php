@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\RecurringService;
+use App\Contracts\RecurringServiceInterface;
 use Illuminate\Console\Command;
 
 class ProcessRecurringCommand extends Command
@@ -11,7 +11,7 @@ class ProcessRecurringCommand extends Command
 
     protected $description = 'Process due recurring rules and create transactions';
 
-    public function handle(RecurringService $service): int
+    public function handle(RecurringServiceInterface $service): int
     {
         $this->info('Processing recurring rules...');
 

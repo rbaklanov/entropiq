@@ -11,6 +11,7 @@ use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Contracts\LlmServiceInterface;
 use App\Contracts\PaymentGatewayInterface;
+use App\Contracts\RecurringServiceInterface;
 use App\Contracts\SmsServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Contracts\VerificationCodeSenderInterface;
@@ -34,6 +35,7 @@ use App\Services\InflationService;
 use App\Services\LogSmsService;
 use App\Services\Payments\FakePaymentGateway;
 use App\Services\Payments\RobokassaGateway;
+use App\Services\RecurringService;
 use App\Services\RosstatCpiService;
 use App\Services\SmsAeroService;
 use App\Services\SmsAeroTelegramService;
@@ -55,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         ExportServiceInterface::class => ExportService::class,
         AnalyticsServiceInterface::class => AnalyticsService::class,
         AdminAlertServiceInterface::class => AdminAlertService::class,
+        RecurringServiceInterface::class => RecurringService::class,
     ];
 
     /**
