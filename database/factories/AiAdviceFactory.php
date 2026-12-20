@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\AdviceSource;
 use App\Models\AiAdvice;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -15,10 +16,18 @@ class AiAdviceFactory extends Factory
             'title' => fake()->sentence(),
             'body' => fake()->paragraphs(2, true),
             'basis_data' => ['period' => now()->subMonth()->format('Y-m'), 'category' => 'food'],
+            'source' => AdviceSource::Llm,
             'rating' => null,
             'is_read' => false,
             'generated_at' => fake()->dateTimeBetween('-1 month'),
         ];
+    }
+
+    public function template(): static
+    {
+        return $this->state(fn () => [
+            'source' => AdviceSource::Template,
+        ]);
     }
 
     public function read(): static

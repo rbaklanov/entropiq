@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\LlmServiceInterface;
 use App\Dto\AdvicePayload;
+use App\Enums\AdviceSource;
 use App\Integrations\GigaChat\GigaChatConnector;
 use App\Integrations\GigaChat\GigaChatOAuthConnector;
 use App\Integrations\GigaChat\Requests\ChatCompletionRequest;
@@ -35,7 +36,7 @@ class GigaChatService implements LlmServiceInterface
     ) {}
 
     /**
-     * @return array{title: string, body: string}
+     * @return array{title: string, body: string, source: AdviceSource}
      */
     public function generateAdviceText(AdvicePayload $payload): array
     {
@@ -88,7 +89,7 @@ class GigaChatService implements LlmServiceInterface
             $parsed = $this->parseAdviceResponse($content);
 
             if ($parsed !== null) {
-                return $parsed;
+                return [...$parsed, 'source' => AdviceSource::Llm];
             }
 
             Log::warning('GigaChat response could not be parsed as advice JSON, falling back to FakeLlmService', [

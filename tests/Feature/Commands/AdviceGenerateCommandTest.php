@@ -1,13 +1,16 @@
 <?php
 
+use App\Enums\AdviceSource;
 use App\Integrations\GigaChat\Requests\ChatCompletionRequest;
 use App\Integrations\GigaChat\Requests\GetAccessTokenRequest;
+use App\Mail\AdviceTemplatesAlertMail;
 use App\Models\AiAdvice;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 
@@ -122,9 +125,89 @@ describe('advice:generate command', function () {
         $advice = AiAdvice::where('user_id', $user->id)->first();
         expect($advice)->not->toBeNull()
             ->and($advice->title)->toBe('GigaChat совет')
-            ->and($advice->body)->toBe('Снизьте расходы на развлечения.');
+            ->and($advice->body)->toBe('Снизьте расходы на развлечения.')
+            ->and($advice->source)->toBe(AdviceSource::Llm);
 
         Carbon::setTestNow();
         MockClient::destroyGlobal();
+    });
+});
+
+describe('advice:generate template share alert', function () {
+    beforeEach(function () {
+        Mail::fake();
+        config([
+            'services.llm.driver' => 'gigachat',
+            'services.admin.email' => 'admin@example.com',
+        ]);
+        $this->owner = User::factory()->create();
+    });
+
+    it('alerts when templates made over half of the advice in the last day', function () {
+        AiAdvice::factory()->for($this->owner)->template()->count(2)->create(['generated_at' => now()->subHours(2)]);
+        AiAdvice::factory()->for($this->owner)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan('advice:generate')
+            ->assertSuccessful()
+            ->expectsOutputToContain('Templates made 2 of 3 advice(s) in the last day.');
+
+        Mail::assertSent(AdviceTemplatesAlertMail::class, fn (AdviceTemplatesAlertMail $mail) => $mail->hasTo('admin@example.com')
+            && $mail->templates === 2
+            && $mail->total === 3);
+    });
+
+    it('stays quiet when templates made half or less', function () {
+        AiAdvice::factory()->for($this->owner)->template()->create(['generated_at' => now()->subHours(2)]);
+        AiAdvice::factory()->for($this->owner)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan('advice:generate')->assertSuccessful();
+
+        Mail::assertNothingSent();
+    });
+
+    it('ignores advice older than a day or without a recorded source', function () {
+        AiAdvice::factory()->for($this->owner)->template()->count(3)->create(['generated_at' => now()->subDays(2)]);
+        AiAdvice::factory()->for($this->owner)->count(3)->create(['generated_at' => now()->subHours(2), 'source' => null]);
+        AiAdvice::factory()->for($this->owner)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan('advice:generate')->assertSuccessful();
+
+        Mail::assertNothingSent();
+    });
+
+    it('does not alert when the template driver is configured on purpose', function () {
+        config(['services.llm.driver' => 'fake']);
+        AiAdvice::factory()->for($this->owner)->template()->count(2)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan('advice:generate')->assertSuccessful();
+
+        Mail::assertNothingSent();
+    });
+
+    it('does not alert on a run for a single user', function () {
+        $user = User::factory()->create();
+        AiAdvice::factory()->for($this->owner)->template()->count(2)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan("advice:generate --user={$user->id}")->assertSuccessful();
+
+        Mail::assertNothingSent();
+    });
+
+    it('sends at most one alert a day', function () {
+        AiAdvice::factory()->for($this->owner)->template()->count(2)->create(['generated_at' => now()->subHours(2)]);
+
+        $this->artisan('advice:generate')->assertSuccessful();
+        $this->artisan('advice:generate')->assertSuccessful();
+
+        Mail::assertSent(AdviceTemplatesAlertMail::class, 1);
+    });
+
+    it('renders the share, the period and where to look', function () {
+        $mail = new AdviceTemplatesAlertMail(3, 4, Carbon::create(2026, 12, 19, 0, 5), Carbon::create(2026, 12, 20, 0, 5));
+
+        $mail->assertSeeInHtml('3 из 4 (75%)');
+        $mail->assertSeeInHtml('19.12.2026 00:05');
+        $mail->assertSeeInHtml('falling back to FakeLlmService');
+        $mail->assertSeeInHtml('advice:stats --days=1');
     });
 });
