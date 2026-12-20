@@ -14,5 +14,6 @@ return [
     'pdf_title' => 'Entropiq transactions',
     'period' => 'Period',
     'period_all' => 'All time',
+    'pdf_truncated' => 'Showing the latest :shown of :total transactions; the totals cover all of them. The Excel export has the full list.',
     'generated' => 'Generated',
 ];
