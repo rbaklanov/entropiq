@@ -17,6 +17,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExportService implements ExportServiceInterface
 {
+    /**
+     * DomPDF memory grows with every row of the document (about 200 MB for 1 200 rows)
+     * and the app container has 768 MB for everything, so the PDF lists only the
+     * latest rows; the totals still cover the whole period and Excel has every row.
+     */
+    public const int PDF_MAX_ROWS = 1000;
+
     /** @param array<string, mixed> $filters */
     public function transactionsToCsv(User $user, array $filters = []): StreamedResponse
     {
@@ -71,7 +78,8 @@ class ExportService implements ExportServiceInterface
         File::ensureDirectoryExists(config('dompdf.options.font_cache', storage_path('fonts')));
 
         $pdf = Pdf::loadView('pdf.transactions', [
-            'transactions' => $transactions,
+            'transactions' => $transactions->take(self::PDF_MAX_ROWS),
+            'totalCount' => $transactions->count(),
             'income' => $income,
             'expense' => $expense,
             'savings' => $savings,

@@ -23,7 +23,14 @@
         .summary td { padding: 8px 10px 8px 0; border-top: 1px solid #1e1a15; vertical-align: top; }
         .summary .label { display: block; color: #5c544a; font-size: 9px; }
         .summary .value { font-family: 'Literata', 'DejaVu Serif', serif; font-size: 14px; font-weight: 600; }
-        table.rows { width: 100%; border-collapse: collapse; margin-top: 6px; }
+        {{-- Fixed layout with set widths keeps the column grid identical across the row chunks below. --}}
+        table.rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        table.rows.first { margin-top: 6px; }
+        table.rows .col-date { width: 13%; }
+        table.rows .col-type { width: 10%; }
+        table.rows .col-category { width: 22%; }
+        table.rows .col-amount { width: 19%; }
+        table.rows .col-comment { width: 36%; }
         table.rows th { text-align: left; font-weight: 600; padding: 5px 6px 5px 0; border-bottom: 1px solid #1e1a15; }
         table.rows td { padding: 5px 6px 5px 0; border-bottom: 1px solid #d9cfbe; }
         table.rows .num { text-align: right; white-space: nowrap; padding-right: 16px; }
@@ -42,6 +49,9 @@
         @endif
         {{ __('export.generated') }}: {{ $generatedAt->format('d.m.Y H:i') }}
     </div>
+    @if($totalCount > $transactions->count())
+        <p class="muted">{{ __('export.pdf_truncated', ['shown' => number_format($transactions->count(), 0, ',', ' '), 'total' => number_format($totalCount, 0, ',', ' ')]) }}</p>
+    @endif
 
     <table class="summary">
         <tr>
@@ -54,18 +64,29 @@
         </tr>
     </table>
 
-    <table class="rows">
-        <thead>
-            <tr>
-                <th>{{ __('export.date') }}</th>
-                <th>{{ __('export.type') }}</th>
-                <th>{{ __('export.category') }}</th>
-                <th class="num">{{ __('export.amount') }}</th>
-                <th>{{ __('export.comment') }}</th>
-            </tr>
-        </thead>
+    {{-- DomPDF holds the whole cell map of a table in memory; one table of 1 200 rows took about 340 MB. Short tables keep it flat. --}}
+    @foreach($transactions->chunk(100) as $chunk)
+    <table @class(['rows', 'first' => $loop->first])>
+        <colgroup>
+            <col class="col-date">
+            <col class="col-type">
+            <col class="col-category">
+            <col class="col-amount">
+            <col class="col-comment">
+        </colgroup>
+        @if($loop->first)
+            <thead>
+                <tr>
+                    <th class="col-date">{{ __('export.date') }}</th>
+                    <th class="col-type">{{ __('export.type') }}</th>
+                    <th class="col-category">{{ __('export.category') }}</th>
+                    <th class="col-amount num">{{ __('export.amount') }}</th>
+                    <th class="col-comment">{{ __('export.comment') }}</th>
+                </tr>
+            </thead>
+        @endif
         <tbody>
-            @foreach($transactions as $transaction)
+            @foreach($chunk as $transaction)
                 @php($isIncome = $transaction->type === \App\Enums\TransactionType::Income)
                 <tr>
                     <td>{{ $transaction->date->format('d.m.Y') }}</td>
@@ -79,5 +100,6 @@
             @endforeach
         </tbody>
     </table>
+    @endforeach
 </body>
 </html>
