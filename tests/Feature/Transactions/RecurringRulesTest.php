@@ -290,7 +290,7 @@ describe('rule form', function () {
     });
 
     it('rejects a category of another user', function () {
-        $foreign = Category::factory()->expense()->create(['user_id' => recurringOwner()->id]);
+        $foreign = Category::factory()->ownedBy(recurringOwner(), Category::factory()->expense()->create())->create();
 
         Livewire::actingAs(recurringOwner())
             ->test(RecurringRuleForm::class)

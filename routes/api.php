@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AiAdviceController;
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CategoriesController;
 use App\Http\Controllers\Api\V1\GoalsController;
 use App\Http\Controllers\Api\V1\NotificationSettingsController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -39,7 +40,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/goals/{goal}/contribute', [GoalsController::class, 'contribute'])->name('goals.contribute');
         Route::get('/goals/{goal}/scenarios', [GoalsController::class, 'scenarios'])->name('goals.scenarios');
         Route::get('/goals/{goal}/what-if', [GoalsController::class, 'whatIf'])->name('goals.whatIf');
-        Route::get('/categories', fn () => null)->name('categories.index');
+        Route::apiResource('categories', CategoriesController::class)->only(['index', 'store', 'update', 'destroy']);
 
         Route::get('/analytics/summary', [AnalyticsController::class, 'summary'])->name('analytics.summary');
         Route::get('/analytics/expenses-by-category', [AnalyticsController::class, 'expensesByCategory'])->name('analytics.expensesByCategory');

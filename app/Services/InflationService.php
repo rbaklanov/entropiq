@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\InflationServiceInterface;
 use App\Enums\TransactionType;
+use App\Models\Category;
 use App\Models\CpiCategory;
 use App\Models\CpiValue;
 use App\Models\Transaction;
@@ -121,6 +122,23 @@ class InflationService implements InflationServiceInterface
     }
 
     /**
+     * Annual rate for each given category that has CPI groups of its own or,
+     * for a user's own category, of the system category it sits in.
+     *
+     * @param  array<int, int>  $categoryIds
+     * @return array<int, float>
+     */
+    public function getCategoryRates(array $categoryIds): array
+    {
+        $appCategoryRates = $this->getAppCategoryRates();
+
+        return collect(Category::rateCategoryIds($categoryIds))
+            ->map(fn (int $rateCategoryId) => $appCategoryRates[$rateCategoryId] ?? null)
+            ->filter(fn (?float $rate) => $rate !== null)
+            ->all();
+    }
+
+    /**
      * Convert nominal amount to real value (adjusted for inflation).
      *
      * Real = Nominal / compound_index. Months after the latest published CPI
@@ -205,7 +223,7 @@ class InflationService implements InflationServiceInterface
             return $this->getCurrentCpi();
         }
 
-        $categoryRates = $this->getAppCategoryRates();
+        $categoryRates = $this->getCategoryRates($expenses->pluck('category_id')->all());
 
         $weightedInflation = 0.0;
         $mappedShare = 0.0;

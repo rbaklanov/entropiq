@@ -20,6 +20,12 @@ interface InflationServiceInterface
      */
     public function getAppCategoryRates(): array;
 
+    /**
+     * @param  array<int, int>  $categoryIds
+     * @return array<int, float>
+     */
+    public function getCategoryRates(array $categoryIds): array;
+
     public function calculateRealValue(int $nominalAmount, Carbon $fromDate, Carbon $toDate): int;
 
     public function latestPublishedPeriod(): ?Carbon;

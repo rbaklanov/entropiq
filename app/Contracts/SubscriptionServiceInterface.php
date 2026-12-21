@@ -34,6 +34,10 @@ interface SubscriptionServiceInterface
 
     public function goalsRemaining(User $user): ?int;
 
+    public function ownCategoryLimit(User $user): int;
+
+    public function canCreateCategory(User $user): bool;
+
     /**
      * Starts a new subscription period. The price in cents is kept in the subscription and charged on every renewal,
      * so a later change of the plan price does not reach existing subscribers. Without a price the current plan price is used.

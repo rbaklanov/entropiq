@@ -86,7 +86,7 @@
             >
                 <option value="0">{{ __('transactions.category') }}</option>
                 @foreach($categories as $cat)
-                    <option value="{{ $cat->id }}">{{ $cat->localizedName() }}</option>
+                    <option value="{{ $cat->id }}">{{ $cat->parent_id ? "\u{00A0}\u{00A0}\u{00A0}" : '' }}{{ $cat->localizedName() }}</option>
                 @endforeach
             </select>
 

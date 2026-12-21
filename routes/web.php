@@ -17,6 +17,8 @@ use App\Livewire\Dashboard;
 use App\Livewire\Goals\GoalDetail;
 use App\Livewire\Goals\GoalForm;
 use App\Livewire\Goals\GoalsList;
+use App\Livewire\Settings\CategoriesList;
+use App\Livewire\Settings\CategoryForm;
 use App\Livewire\Settings\ProfilePage;
 use App\Livewire\Settings\SettingsPage;
 use App\Livewire\Settings\SubscriptionPage;
@@ -115,6 +117,9 @@ Route::middleware(['auth', 'verified.phone', 'onboarding'])->group(function () {
         Route::get('/', SettingsPage::class)->name('index');
         Route::get('/profile', ProfilePage::class)->name('profile');
         Route::get('/subscription', SubscriptionPage::class)->name('subscription');
+        Route::get('/categories', CategoriesList::class)->name('categories.index');
+        Route::get('/categories/create', CategoryForm::class)->name('categories.create');
+        Route::get('/categories/{category}/edit', CategoryForm::class)->name('categories.edit');
     });
 
     /*

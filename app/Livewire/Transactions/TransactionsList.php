@@ -184,9 +184,7 @@ class TransactionsList extends Component
             Carbon::parse($dates['to']),
         );
 
-        $categories = Category::forUser($userId)
-            ->orderBy('sort_order')
-            ->get();
+        $categories = Category::forPicker($userId);
 
         $subscriptionService = app(SubscriptionServiceInterface::class);
         $user = auth()->user();

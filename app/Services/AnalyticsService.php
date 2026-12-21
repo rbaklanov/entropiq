@@ -128,7 +128,7 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
         $categoryIds = $expenses->pluck('category_id')->all();
         $categories = Category::whereIn('id', $categoryIds)->get()->keyBy('id');
 
-        $categoryRates = $this->inflationService->getAppCategoryRates();
+        $categoryRates = $this->inflationService->getCategoryRates($categoryIds);
 
         $breakdown = $expenses->map(function (Transaction $expense) use ($categories, $categoryRates, $totalExpense, $officialRate) {
             $category = $categories->get($expense->category_id);
