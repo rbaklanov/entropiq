@@ -106,9 +106,15 @@ class Transaction extends Model
         $query->whereBetween('date', [$from, $to]);
     }
 
-    /** @param Builder<self> $query */
+    /**
+     * A system category also matches the user's own categories inside it.
+     *
+     * @param  Builder<self>  $query
+     */
     public function scopeByCategory(Builder $query, int $categoryId): void
     {
-        $query->where('category_id', $categoryId);
+        $query->whereIn('category_id', Category::query()
+            ->select('id')
+            ->where(fn (Builder $categories) => $categories->whereKey($categoryId)->orWhere('parent_id', $categoryId)));
     }
 }

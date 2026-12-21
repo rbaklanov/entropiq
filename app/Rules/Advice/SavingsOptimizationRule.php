@@ -62,6 +62,11 @@ class SavingsOptimizationRule implements AdviceRuleInterface
             ->pluck('id')
             ->all();
 
+        $discretionaryIds = [
+            ...$discretionaryIds,
+            ...Category::where('user_id', $user->id)->whereIn('parent_id', $discretionaryIds)->pluck('id')->all(),
+        ];
+
         $discretionaryTotal = $expensesByCategory
             ->filter(fn ($row) => in_array($row->category_id, $discretionaryIds, true))
             ->sum('total');
