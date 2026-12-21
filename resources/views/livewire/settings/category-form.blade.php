@@ -52,7 +52,7 @@
                 type="text"
                 wire:model="name"
                 maxlength="40"
-                placeholder="{{ __('categories.name_placeholder') }}"
+                placeholder="{{ $type === 'income' ? __('categories.name_placeholder_income') : __('categories.name_placeholder') }}"
                 class="w-full rounded-md border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition-all duration-200 focus:border-gray-900 focus:ring-2 focus:ring-primary-600/30"
             />
             @error('name')

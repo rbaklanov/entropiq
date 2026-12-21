@@ -190,3 +190,41 @@ describe('getByCategory', function () {
         expect($result)->toBe([]);
     });
 });
+
+describe('getFilteredSummary', function () {
+    it('totals only the transactions the filters leave', function () {
+        $food = Category::factory()->expense()->create();
+        $salary = Category::factory()->income()->create();
+
+        Transaction::factory()->for($this->user)->create(['type' => 'expense', 'category_id' => $this->category->id, 'amount' => 70000, 'date' => '2026-02-10', 'comment' => 'такси']);
+        Transaction::factory()->for($this->user)->create(['type' => 'expense', 'category_id' => $food->id, 'amount' => 250000, 'date' => '2026-02-11', 'comment' => null]);
+        Transaction::factory()->for($this->user)->create(['type' => 'income', 'category_id' => $salary->id, 'amount' => 1000000, 'date' => '2026-02-12', 'comment' => null]);
+        Transaction::factory()->for($this->user)->create(['type' => 'expense', 'category_id' => $this->category->id, 'amount' => 99900, 'date' => '2026-03-01', 'comment' => null]);
+
+        $period = ['from' => '2026-02-01', 'to' => '2026-02-28'];
+
+        expect($this->service->getFilteredSummary($this->user->id, $period))
+            ->toBe(['income' => 1000000, 'expense' => 320000, 'savings' => 0, 'balance' => 680000])
+            ->and($this->service->getFilteredSummary($this->user->id, [...$period, 'category_id' => $this->category->id]))
+            ->toBe(['income' => 0, 'expense' => 70000, 'savings' => 0, 'balance' => -70000])
+            ->and($this->service->getFilteredSummary($this->user->id, [...$period, 'type' => 'income']))
+            ->toBe(['income' => 1000000, 'expense' => 0, 'savings' => 0, 'balance' => 1000000])
+            ->and($this->service->getFilteredSummary($this->user->id, [...$period, 'search' => 'такс']))
+            ->toBe(['income' => 0, 'expense' => 70000, 'savings' => 0, 'balance' => -70000]);
+    });
+
+    it('counts own categories when filtering by their system category', function () {
+        $own = Category::factory()->ownedBy($this->user, $this->category)->create();
+
+        Transaction::factory()->for($this->user)->create(['type' => 'expense', 'category_id' => $this->category->id, 'amount' => 70000, 'date' => '2026-02-10']);
+        Transaction::factory()->for($this->user)->create(['type' => 'expense', 'category_id' => $own->id, 'amount' => 150000, 'date' => '2026-02-11']);
+
+        $summary = $this->service->getFilteredSummary($this->user->id, [
+            'from' => '2026-02-01',
+            'to' => '2026-02-28',
+            'category_id' => $this->category->id,
+        ]);
+
+        expect($summary['expense'])->toBe(220000);
+    });
+});
