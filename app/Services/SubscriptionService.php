@@ -7,6 +7,7 @@ use App\Enums\ConsentType;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
 use App\Models\AiAdvice;
+use App\Models\Category;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -16,6 +17,10 @@ class SubscriptionService implements SubscriptionServiceInterface
     public const FREE_MONTHLY_TRANSACTION_LIMIT = 50;
 
     private const FREE_GOAL_LIMIT = 1;
+
+    public const FREE_OWN_CATEGORY_LIMIT = 3;
+
+    public const PREMIUM_OWN_CATEGORY_LIMIT = 20;
 
     private const FREE_PERIOD_MONTHS = 1;
 
@@ -89,6 +94,18 @@ class SubscriptionService implements SubscriptionServiceInterface
             ->count();
 
         return max(0, self::FREE_MONTHLY_TRANSACTION_LIMIT - $count);
+    }
+
+    public function ownCategoryLimit(User $user): int
+    {
+        return $user->isPremium()
+            ? self::PREMIUM_OWN_CATEGORY_LIMIT
+            : self::FREE_OWN_CATEGORY_LIMIT;
+    }
+
+    public function canCreateCategory(User $user): bool
+    {
+        return Category::ownedBy($user->id)->count() < $this->ownCategoryLimit($user);
     }
 
     public function goalsRemaining(User $user): ?int

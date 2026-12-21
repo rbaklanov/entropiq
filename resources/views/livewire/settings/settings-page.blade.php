@@ -67,6 +67,24 @@
         </div>
     </a>
 
+    {{-- Own categories --}}
+    <a href="{{ route('settings.categories.index') }}" class="block rounded-md border border-gray-200 bg-white p-5 transition-colors hover:border-gray-400">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 items-center justify-center rounded-md bg-gray-100 text-gray-900" aria-hidden="true">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7" /></svg>
+                </span>
+                <div>
+                    <p class="text-sm font-semibold text-gray-900">{{ __('categories.title') }}</p>
+                    <p class="text-xs text-gray-500">{{ __('categories.settings_hint') }}</p>
+                </div>
+            </div>
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+        </div>
+    </a>
+
     {{-- Notifications --}}
     <div class="rounded-xl bg-white p-5 shadow-sm">
         <h2 class="mb-4 text-[15px] font-semibold text-gray-900">{{ __('common.settings_notifications') }}</h2>

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Contracts\AdminAlertServiceInterface;
 use App\Contracts\AiAdviceServiceInterface;
 use App\Contracts\AnalyticsServiceInterface;
+use App\Contracts\CategoryServiceInterface;
 use App\Contracts\CpiProviderInterface;
 use App\Contracts\ExportServiceInterface;
 use App\Contracts\GoalCalculationServiceInterface;
@@ -25,6 +26,7 @@ use App\Models\User;
 use App\Services\AdminAlertService;
 use App\Services\AiAdviceService;
 use App\Services\AnalyticsService;
+use App\Services\CategoryService;
 use App\Services\ChainedCpiProvider;
 use App\Services\EmissCpiService;
 use App\Services\ExportService;
@@ -58,6 +60,7 @@ class AppServiceProvider extends ServiceProvider
         AnalyticsServiceInterface::class => AnalyticsService::class,
         AdminAlertServiceInterface::class => AdminAlertService::class,
         RecurringServiceInterface::class => RecurringService::class,
+        CategoryServiceInterface::class => CategoryService::class,
     ];
 
     /**

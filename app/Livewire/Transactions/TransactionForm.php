@@ -70,13 +70,13 @@ class TransactionForm extends Component
         $this->categoryId = $id;
     }
 
-    /** @return array<string, array<int, string>> */
+    /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
         return [
             'type' => ['required'],
             'amount' => ['required', 'integer', 'min:1'],
-            'categoryId' => ['required', 'exists:categories,id'],
+            'categoryId' => ['required', Category::availableRule(auth()->id(), $this->type)],
             'date' => ['required', 'date'],
         ];
     }
@@ -178,14 +178,7 @@ class TransactionForm extends Component
     /** @return Collection<int, Category> */
     private function getCategories(): Collection
     {
-        $query = Category::forUser(auth()->id())
-            ->orderBy('sort_order');
-
-        if ($this->type !== '') {
-            $query->where('type', $this->type);
-        }
-
-        return $query->get();
+        return Category::forPicker(auth()->id(), $this->type);
     }
 
     public function render(): View

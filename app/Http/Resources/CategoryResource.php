@@ -18,6 +18,8 @@ class CategoryResource extends JsonResource
             'type' => $this->type->value,
             'icon' => $this->icon,
             'is_system' => $this->is_system,
+            'is_savings' => $this->is_savings,
+            'parent_id' => $this->parent_id,
         ];
     }
 }

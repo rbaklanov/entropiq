@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\TransactionType;
 use App\Models\Category;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /** @extends Factory<Category> */
@@ -16,11 +17,22 @@ class CategoryFactory extends Factory
             'name' => ['ru' => fake()->word(), 'en' => fake()->word()],
             'type' => fake()->randomElement(TransactionType::cases()),
             'icon' => fake()->randomElement(['cart', 'home', 'car', 'food', 'health', 'gift']),
-            'is_system' => false,
+            'is_system' => true,
             'is_savings' => false,
             'user_id' => null,
             'sort_order' => fake()->numberBetween(0, 100),
         ];
+    }
+
+    public function ownedBy(User $user, Category $parent): static
+    {
+        return $this->state(fn () => [
+            'is_system' => false,
+            'user_id' => $user->id,
+            'parent_id' => $parent->id,
+            'type' => $parent->type,
+            'is_savings' => $parent->is_savings,
+        ]);
     }
 
     public function system(): static

@@ -71,12 +71,7 @@ class RecurringRuleForm extends Component
         return [
             'type' => ['required', Rule::enum(TransactionType::class)],
             'amount' => ['required', 'integer', 'min:1'],
-            'categoryId' => [
-                'required',
-                Rule::exists('categories', 'id')
-                    ->where('type', $this->type)
-                    ->where(fn ($query) => $query->where('is_system', true)->orWhere('user_id', auth()->id())),
-            ],
+            'categoryId' => ['required', Category::availableRule(auth()->id(), $this->type)],
             'interval' => ['required', Rule::enum(RecurringInterval::class)],
             'date' => ['required', 'date'],
             'comment' => ['nullable', 'string', 'max:255'],
@@ -140,10 +135,7 @@ class RecurringRuleForm extends Component
     /** @return Collection<int, Category> */
     private function getCategories(): Collection
     {
-        return Category::forUser(auth()->id())
-            ->where('type', $this->type)
-            ->orderBy('sort_order')
-            ->get();
+        return Category::forPicker(auth()->id(), $this->type);
     }
 
     public function render(): View
