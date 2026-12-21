@@ -148,6 +148,24 @@ describe('goal page', function () {
             ]));
     });
 
+    it('uses the inflation-adjusted plan for a new goal', function () {
+        $user = forecastWebUser(premium: true);
+        $goal = Goal::factory()->for($user)->create([
+            'target_amount' => 12000000,
+            'current_amount' => 0,
+            'started_at' => '2026-12-21',
+            'target_date' => '2027-12-21',
+        ]);
+        $calculator = app(GoalCalculationServiceInterface::class);
+        $planned = $calculator->requiredMonthlyPaymentWithInflation(12000000, 0, $calculator->getMonthsLeft($goal));
+
+        $this->actingAs($user)
+            ->get(route('goals.show', $goal))
+            ->assertOk()
+            ->assertSee(__('goals.forecast_source_plan', ['amount' => number_format($planned / 100, 0, '.', ' ').' ₽']))
+            ->assertDontSee('data-testid="forecast-pace"', false);
+    });
+
     it('says the deadline has come instead of a probability', function () {
         $user = forecastWebUser(premium: true);
         $goal = forecastGoal($user, ['target_date' => '2026-12-21']);

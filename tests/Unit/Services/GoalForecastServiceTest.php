@@ -71,12 +71,14 @@ describe('forecast', function () {
             'target_date' => '2028-12-21',
         ]);
         $calculator = app(GoalCalculationService::class);
-        $payment = $calculator->requiredMonthlyPayment(2400000, 0, $calculator->getMonthsLeft($goal));
+        $payment = $calculator->requiredMonthlyPaymentWithInflation(2400000, 0, $calculator->getMonthsLeft($goal));
         $expectedMonths = $calculator->predictCompletionMonths(2400000, 0, $payment, pow(1.0075, 12) - 1);
 
         $forecast = $this->service->forecast($goal);
 
         expect($forecast->contributionSource)->toBe(GoalForecast::SOURCE_PLAN)
+            ->and($forecast->averageMonthlyContribution)->toBe($payment)
+            ->and($forecast->probabilityByTargetDate)->toBe(1.0)
             ->and($forecast->completionP10)->toEqual($forecast->completionP90)
             ->and(Carbon::today()->startOfMonth()->diffInMonths($forecast->completionP50))
             ->toEqualWithDelta($expectedMonths, 1);
@@ -151,11 +153,28 @@ describe('forecast', function () {
 
         expect($forecast->contributionSource)->toBe($source)
             ->and($forecast->contributionMonths)->toBe($months)
-            ->and($forecast->averageMonthlyContribution)->toBe($source === GoalForecast::SOURCE_PLAN ? 100000 : 0);
+            ->and($forecast->averageMonthlyContribution)->toBe($source === GoalForecast::SOURCE_PLAN
+                ? app(GoalCalculationService::class)->requiredMonthlyPaymentWithInflation(1200000, 0, 12)
+                : 0);
     })->with([
         'two months' => [2, GoalForecast::SOURCE_PLAN],
         'three months' => [3, GoalForecast::SOURCE_HISTORY],
     ]);
+
+    it('gives a new goal on the inflation-adjusted plan a real chance', function () {
+        seedVaryingForecastCpi();
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 12000000,
+            'current_amount' => 0,
+            'started_at' => '2026-12-21',
+            'target_date' => '2027-12-21',
+        ]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->contributionSource)->toBe(GoalForecast::SOURCE_PLAN)
+            ->and($forecast->probabilityByTargetDate)->toBeGreaterThan(0.0);
+    });
 
     it('gives a probability spread with irregular contributions', function () {
         seedVaryingForecastCpi();

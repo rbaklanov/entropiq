@@ -68,7 +68,7 @@ return [
     'forecast_median_later' => 'In half of the cases later than :date.',
     'forecast_unreachable' => 'At the current contribution pace the goal is not reached before :date.',
     'forecast_source_history' => 'Contributions are taken from your history for :months mo.',
-    'forecast_source_plan' => 'There is little contribution history yet, the forecast uses the planned contribution of :amount a month.',
+    'forecast_source_plan' => 'There is little contribution history yet, the forecast uses the planned contribution with inflation of :amount a month.',
     'forecast_unavailable' => [
         'goal_not_active' => 'The probability is calculated only for an active goal.',
         'inflation_history_missing' => 'There is not enough inflation history for the forecast.',
