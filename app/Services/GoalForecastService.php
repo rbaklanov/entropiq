@@ -76,6 +76,7 @@ class GoalForecastService implements GoalForecastServiceInterface
             horizonMonths: $horizon,
             contributionSource: $fromHistory ? GoalForecast::SOURCE_HISTORY : GoalForecast::SOURCE_PLAN,
             contributionMonths: count($history),
+            averageMonthlyContribution: (int) ceil(array_sum($contributions) / count($contributions)),
             inflationFrom: $inflation['from'],
             inflationTo: $inflation['to'],
         );

@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\GoalForecastServiceInterface;
 use App\Enums\GoalStatus;
 use App\Models\CpiValue;
@@ -7,6 +8,7 @@ use App\Models\Goal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
@@ -81,6 +83,71 @@ describe('goal page', function () {
             ->assertSee('data-testid="what-if-probability"', false);
     });
 
+    it('explains the pace against the payment needed with inflation', function () {
+        $user = forecastWebUser(premium: true);
+        $goal = forecastGoal($user);
+        $needed = app(GoalCalculationServiceInterface::class)->requiredMonthlyPaymentWithInflation(
+            $goal->target_amount,
+            $goal->current_amount,
+            app(GoalCalculationServiceInterface::class)->getMonthsLeft($goal),
+        );
+
+        $this->actingAs($user)
+            ->get(route('goals.show', $goal))
+            ->assertOk()
+            ->assertSee(__('goals.forecast_pace_needed', [
+                'average' => '1 250 ₽',
+                'needed' => number_format($needed / 100, 0, '.', ' ').' ₽',
+            ]));
+    });
+
+    it('names one month and the delay when every case ends in the same month', function () {
+        $user = forecastWebUser(premium: true);
+        $goal = Goal::factory()->for($user)->create([
+            'target_amount' => 24000000,
+            'current_amount' => 14000000,
+            'started_at' => '2025-10-21',
+            'target_date' => '2027-10-21',
+        ]);
+
+        foreach (range(0, 11) as $i) {
+            $goal->contributions()->create([
+                'amount' => 1000000,
+                'date' => Carbon::create(2025, 12, 6)->addMonths($i)->toDateString(),
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('goals.show', $goal))
+            ->assertOk()
+            ->assertSee('0%')
+            ->assertSee(__('goals.forecast_single_month', ['date' => Carbon::create(2027, 11, 1)->translatedFormat('M Y')]))
+            ->assertSee(__('goals.forecast_late', ['months' => 1]))
+            ->assertSee(Str::before(__('goals.forecast_pace_needed', ['average' => '10 000 ₽', 'needed' => '']), ', '))
+            ->assertDontSee(__('goals.forecast_range', [
+                'from' => Carbon::create(2027, 11, 1)->translatedFormat('M Y'),
+                'to' => Carbon::create(2027, 11, 1)->translatedFormat('M Y'),
+            ]));
+    });
+
+    it('says how late the median is', function () {
+        $user = forecastWebUser(premium: true);
+        $goal = forecastGoal($user, ['target_date' => '2027-03-21']);
+        $forecast = app(GoalForecastServiceInterface::class)->forecast($goal);
+        $delay = (int) Carbon::create(2027, 3, 1)->diffInMonths($forecast->completionP50);
+
+        expect($forecast->completionP10->eq($forecast->completionP90))->toBeFalse()
+            ->and($delay)->toBeGreaterThan(0);
+
+        $this->actingAs($user)
+            ->get(route('goals.show', $goal))
+            ->assertOk()
+            ->assertSee(__('goals.forecast_median_late', [
+                'date' => $forecast->completionP50->translatedFormat('M Y'),
+                'months' => $delay,
+            ]));
+    });
+
     it('says the deadline has come instead of a probability', function () {
         $user = forecastWebUser(premium: true);
         $goal = forecastGoal($user, ['target_date' => '2026-12-21']);
@@ -147,11 +214,13 @@ describe('GET /api/v1/goals/{id}/forecast', function () {
                 'horizon_months',
                 'contribution_source',
                 'contribution_months',
+                'average_monthly_contribution',
                 'inflation_from',
                 'inflation_to',
             ]])
             ->assertJsonPath('data.contribution_source', 'history')
             ->assertJsonPath('data.contribution_months', 6)
+            ->assertJsonPath('data.average_monthly_contribution', 125000)
             ->assertJsonPath('data.simulations', 2000)
             ->assertJsonPath('data.additional_monthly', 0)
             ->assertJsonPath('data.inflation_from', '2024-12-01')

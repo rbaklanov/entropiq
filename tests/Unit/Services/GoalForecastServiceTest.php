@@ -150,7 +150,8 @@ describe('forecast', function () {
         $forecast = $this->service->forecast($goal);
 
         expect($forecast->contributionSource)->toBe($source)
-            ->and($forecast->contributionMonths)->toBe($months);
+            ->and($forecast->contributionMonths)->toBe($months)
+            ->and($forecast->averageMonthlyContribution)->toBe($source === GoalForecast::SOURCE_PLAN ? 100000 : 0);
     })->with([
         'two months' => [2, GoalForecast::SOURCE_PLAN],
         'three months' => [3, GoalForecast::SOURCE_HISTORY],
