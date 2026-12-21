@@ -41,6 +41,15 @@
             </div>
         @endif
 
+        @if($confidentMonthlyPayment)
+            <div data-testid="forecast-confident">
+                <p class="text-[15px] text-gray-900">
+                    {{ __('goals.forecast_confident', ['amount' => $rubles($confidentMonthlyPayment)]) }}
+                </p>
+                <p class="mt-1 text-sm text-gray-500">{{ __('goals.forecast_confident_hint') }}</p>
+            </div>
+        @endif
+
         @if($fromHistory)
             <p class="text-[15px] text-gray-900" data-testid="forecast-pace">
                 {{ $probability !== null

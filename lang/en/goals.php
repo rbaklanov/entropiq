@@ -63,6 +63,8 @@ return [
     'forecast_median_late' => 'In half of the cases by :date, :months mo. after the deadline.',
     'forecast_pace' => 'You save :average a month on average.',
     'forecast_pace_needed' => 'You save :average a month on average, the deadline needs :needed with inflation.',
+    'forecast_confident' => 'To make it with 80% probability, save :amount a month.',
+    'forecast_confident_hint' => 'If you put this amount aside every month without gaps.',
     'forecast_later' => 'later than :date',
     'forecast_median' => 'In half of the cases by :date.',
     'forecast_median_later' => 'In half of the cases later than :date.',

@@ -37,6 +37,7 @@ describe('EnsurePremiumSubscription middleware', function () {
     });
 
     it('allows premium user to access premium API routes', function () {
+        seedTotalCpiHistory();
         [$user, $token] = subscriptionUser(true);
         $goal = Goal::factory()->for($user)->create();
 

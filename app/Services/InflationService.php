@@ -39,14 +39,12 @@ class InflationService implements InflationServiceInterface
         return $this->annualTotalRate($from, $to);
     }
 
-    public function recentTotalMonthlyIndices(int $months): array
+    public function totalMonthlyIndicesSince(Carbon $from): array
     {
         $rows = CpiValue::where('category_code', self::TOTAL_CATEGORY_CODE)
-            ->orderByDesc('period')
-            ->limit(max(0, $months))
-            ->get(['period', 'value'])
-            ->reverse()
-            ->values();
+            ->where('period', '>=', $from->copy()->startOfMonth()->toDateString())
+            ->orderBy('period')
+            ->get(['period', 'value']);
 
         return [
             'from' => $rows->first()?->period,

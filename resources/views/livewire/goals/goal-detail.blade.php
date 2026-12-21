@@ -167,7 +167,7 @@
             <x-premium-lock :message="__('subscription.feature_scenarios')">
                 @include('livewire.goals.partials.scenarios-placeholder')
             </x-premium-lock>
-        @else
+        @elseif($scenarios)
             @include('livewire.goals.partials.scenarios', ['scenarios' => $scenarios])
         @endif
     @endif

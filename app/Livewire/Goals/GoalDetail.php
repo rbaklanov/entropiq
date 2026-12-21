@@ -24,6 +24,10 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class GoalDetail extends Component
 {
+    private const CONFIDENT_PAYMENT_MIN_MONTHS = 12;
+
+    private const PACE_TOLERANCE = 0.05;
+
     public Goal $goal;
 
     public int $whatIfAmount = 500000;
@@ -162,7 +166,7 @@ class GoalDetail extends Component
         $monthsLeft = $calc->getMonthsLeft($this->goal);
         $subscriptionService = app(SubscriptionServiceInterface::class);
         $premiumLocked = ! $subscriptionService->isPremium(auth()->user());
-        $scenarios = $premiumLocked ? [] : $calc->buildScenarios($this->goal);
+        $scenarios = $premiumLocked ? [] : $this->scenarios($calc);
         $whatIf = $premiumLocked ? [] : $calc->whatIf($this->goal, $this->whatIfAmount);
         $forecast = $premiumLocked ? null : $this->forecast();
         $whatIfForecast = $forecast === null ? null : $this->forecast($this->whatIfAmount);
@@ -172,6 +176,7 @@ class GoalDetail extends Component
             ->get();
 
         $paceStatus = $this->calculatePaceStatus($calc);
+        $confidentMonthlyPayment = $this->confidentMonthlyPayment($scenarios, $monthsLeft);
 
         return view('livewire.goals.goal-detail', [
             'progress' => $this->goal->progressPercent(),
@@ -183,11 +188,50 @@ class GoalDetail extends Component
             'paceStatus' => $paceStatus,
             'premiumLocked' => $premiumLocked,
             'forecast' => $forecast,
+            'confidentMonthlyPayment' => $confidentMonthlyPayment,
             'whatIfForecast' => $whatIfForecast,
             'forecastHorizonEnd' => $forecast === null
                 ? null
                 : Carbon::today()->startOfMonth()->addMonths($forecast->horizonMonths),
         ]);
+    }
+
+    /**
+     * @return array<string, array{inflation: float, monthly_payment: int, completion_date: ?string}>
+     */
+    private function scenarios(GoalCalculationServiceInterface $calc): array
+    {
+        try {
+            return $calc->buildScenarios($this->goal);
+        } catch (GoalForecastUnavailable) {
+            return [];
+        }
+    }
+
+    /**
+     * The pessimistic scenario is planned on the 80% quantile of inflation, so the same payment
+     * meets the deadline in 80% of the cases. Below a year the scenario rates span a year and
+     * no longer match the deadline.
+     *
+     * @param  array<string, array{inflation: float, monthly_payment: int, completion_date: ?string}>  $scenarios
+     */
+    private function confidentMonthlyPayment(array $scenarios, int $monthsLeft): ?int
+    {
+        if (! isset($scenarios['pessimistic'])) {
+            return null;
+        }
+
+        if (! $this->goal->target_date?->copy()->startOfDay()->gt(Carbon::today())) {
+            return null;
+        }
+
+        if ($monthsLeft < self::CONFIDENT_PAYMENT_MIN_MONTHS) {
+            return null;
+        }
+
+        $payment = $scenarios['pessimistic']['monthly_payment'];
+
+        return $payment > 0 ? $payment : null;
     }
 
     private function forecast(int $additionalMonthly = 0): ?GoalForecast
@@ -205,22 +249,19 @@ class GoalDetail extends Component
             return 'achieved';
         }
 
-        if (! $this->goal->target_date) {
+        $expected = $calc->expectedSavedNow($this->goal);
+
+        if ($expected === null) {
             return 'on_track';
         }
 
-        $monthsLeft = $calc->getMonthsLeft($this->goal);
-        $totalMonths = max(1, (int) $this->goal->started_at->diffInMonths($this->goal->target_date));
-        $elapsedMonths = max(1, (int) $this->goal->started_at->diffInMonths(now()));
+        $tolerance = $this->goal->target_amount * self::PACE_TOLERANCE;
 
-        $expectedProgress = min(100, ($elapsedMonths / $totalMonths) * 100);
-        $actualProgress = $this->goal->progressPercent();
-
-        if ($actualProgress >= $expectedProgress + 5) {
+        if ($this->goal->current_amount >= $expected + $tolerance) {
             return 'ahead';
         }
 
-        if ($actualProgress <= $expectedProgress - 5) {
+        if ($this->goal->current_amount <= $expected - $tolerance) {
             return 'behind';
         }
 

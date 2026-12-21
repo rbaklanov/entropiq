@@ -105,7 +105,7 @@ describe('goal page', function () {
         $user = forecastWebUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 24000000,
-            'current_amount' => 14000000,
+            'current_amount' => 15000000,
             'started_at' => '2025-10-21',
             'target_date' => '2027-10-21',
         ]);

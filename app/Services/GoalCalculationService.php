@@ -3,22 +3,22 @@
 namespace App\Services;
 
 use App\Contracts\GoalCalculationServiceInterface;
+use App\Contracts\InflationPathServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Models\Goal;
 use Illuminate\Support\Carbon;
 
 class GoalCalculationService implements GoalCalculationServiceInterface
 {
-    private const SCENARIO_OPTIMISTIC_SPREAD = -0.04;
-
-    private const SCENARIO_PESSIMISTIC_SPREAD = 0.05;
-
     private const MONTHS_HARD_LIMIT = 1200;
+
+    private const SCENARIO_MIN_HORIZON_MONTHS = 12;
 
     private ?float $cachedCurrentCpi = null;
 
     public function __construct(
         private readonly InflationServiceInterface $inflationService,
+        private readonly InflationPathServiceInterface $inflationPaths,
     ) {}
 
     public function getCurrentAnnualInflation(): float
@@ -47,10 +47,9 @@ class GoalCalculationService implements GoalCalculationServiceInterface
     }
 
     /**
-     * Required monthly payment with inflation adjustment.
+     * Required monthly payment when the whole target grows with prices and the savings do not.
      *
-     * GOAL_nominal = remaining × (1 + i)^(n/12)
-     * PMT = GOAL_nominal / n
+     * PMT = (target × F(n) − current) / n
      */
     public function requiredMonthlyPaymentWithInflation(
         int $targetAmount,
@@ -59,22 +58,23 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         ?float $annualInflation = null,
     ): int {
         $annualInflation ??= $this->getCurrentAnnualInflation();
-        $remaining = $targetAmount - $currentAmount;
 
-        if ($remaining <= 0 || $monthsLeft <= 0) {
+        if ($currentAmount >= $targetAmount || $monthsLeft <= 0) {
             return 0;
         }
 
-        $years = $monthsLeft / 12;
-        $goalNominal = $remaining * pow(1 + $annualInflation, $years);
+        $shortfall = $targetAmount * $this->inflationFactor($monthsLeft, $annualInflation) - $currentAmount;
 
-        return (int) ceil($goalNominal / $monthsLeft);
+        return (int) ceil(max(0.0, $shortfall) / $monthsLeft);
+    }
+
+    public function inflationFactor(int $months, float $annualInflation): float
+    {
+        return pow(1 + $annualInflation, $months / 12);
     }
 
     /**
-     * Predict completion date given a fixed monthly payment.
-     *
-     * n = remaining / PMT (adjusted for inflation growth each month)
+     * Completion month counted from the first day of the current month, as the forecast percentiles are.
      */
     public function predictCompletionDate(
         int $targetAmount,
@@ -89,7 +89,7 @@ class GoalCalculationService implements GoalCalculationServiceInterface
             return null;
         }
 
-        return Carbon::now()->addMonths($months);
+        return Carbon::today()->startOfMonth()->addMonths($months);
     }
 
     /**
@@ -102,36 +102,31 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         ?float $annualInflation = null,
     ): ?int {
         $annualInflation ??= $this->getCurrentAnnualInflation();
+
+        if ($currentAmount >= $targetAmount) {
+            return 0;
+        }
+
         if ($monthlyPayment <= 0) {
             return null;
         }
 
-        $remaining = $targetAmount - $currentAmount;
+        for ($months = 1; $months <= self::MONTHS_HARD_LIMIT; $months++) {
+            $need = $targetAmount * $this->inflationFactor($months, $annualInflation);
 
-        if ($remaining <= 0) {
-            return 0;
+            if ($this->savedAfter($currentAmount, $monthlyPayment, $months) >= $need) {
+                return $months;
+            }
         }
 
-        $monthlyInflation = $annualInflation / 12;
-        $accumulated = 0;
-        $months = 0;
-        $inflatedTarget = (float) $remaining;
-
-        while ($accumulated < $inflatedTarget && $months < self::MONTHS_HARD_LIMIT) {
-            $months++;
-            $accumulated += $monthlyPayment;
-            $inflatedTarget = $remaining * pow(1 + $monthlyInflation, $months);
-        }
-
-        if ($months >= self::MONTHS_HARD_LIMIT) {
-            return null;
-        }
-
-        return $months;
+        return null;
     }
 
     /**
-     * Build three scenarios: optimistic (5%), baseline (current), pessimistic (15%).
+     * Three scenarios: the 20% and 80% quantiles of simulated inflation around the current annual rate.
+     *
+     * The quantile rates are taken over at least a year, so a short deadline does not annualize
+     * one or two seasonal months.
      *
      * @return array{
      *     optimistic: array{inflation: float, monthly_payment: int, completion_date: ?string},
@@ -144,8 +139,9 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         $monthsLeft = $this->getMonthsLeft($goal);
         $currentPayment = $this->estimateCurrentMonthlyPayment($goal);
         $baseline = $this->getCurrentAnnualInflation();
-        $optimistic = max(0.01, $baseline + self::SCENARIO_OPTIMISTIC_SPREAD);
-        $pessimistic = $baseline + self::SCENARIO_PESSIMISTIC_SPREAD;
+        $quantileMonths = max($monthsLeft, self::SCENARIO_MIN_HORIZON_MONTHS);
+        $optimistic = $this->quantileAnnualRate(0.2, $quantileMonths);
+        $pessimistic = $this->quantileAnnualRate(0.8, $quantileMonths);
 
         return [
             'optimistic' => $this->buildScenario($goal, $optimistic, $monthsLeft, $currentPayment),
@@ -167,38 +163,20 @@ class GoalCalculationService implements GoalCalculationServiceInterface
      */
     public function whatIf(Goal $goal, int $additionalMonthly): array
     {
-        $monthsLeft = $this->getMonthsLeft($goal);
-        $currentPayment = $this->requiredMonthlyPayment(
-            $goal->target_amount,
-            $goal->current_amount,
-            $monthsLeft,
-        );
+        $annualInflation = $this->getCurrentAnnualInflation();
+        $currentPayment = $this->estimateCurrentMonthlyPayment($goal);
         $newPayment = $currentPayment + $additionalMonthly;
-        $remaining = $goal->target_amount - $goal->current_amount;
-        $currentCompletion = $goal->target_date?->toDateString();
-
-        if ($remaining <= 0 || $newPayment <= 0) {
-            return [
-                'current_monthly' => $currentPayment,
-                'new_monthly' => $newPayment,
-                'current_completion' => $currentCompletion,
-                'new_completion' => $currentCompletion,
-                'days_saved' => 0,
-            ];
-        }
-
-        $exactNewMonths = $remaining / $newPayment;
-        $daysSaved = max(0, (int) round(($monthsLeft - $exactNewMonths) * 30.44));
-
-        $newCompletion = $goal->target_date
-            ? $goal->target_date->copy()->subDays($daysSaved)->toDateString()
-            : Carbon::now()->addDays((int) round($exactNewMonths * 30.44))->toDateString();
+        $currentCompletion = $this->predictCompletionDate($goal->target_amount, $goal->current_amount, $currentPayment, $annualInflation);
+        $newCompletion = $this->predictCompletionDate($goal->target_amount, $goal->current_amount, $newPayment, $annualInflation);
+        $daysSaved = $currentCompletion && $newCompletion
+            ? max(0, (int) $newCompletion->diffInDays($currentCompletion))
+            : 0;
 
         return [
             'current_monthly' => $currentPayment,
             'new_monthly' => $newPayment,
-            'current_completion' => $currentCompletion,
-            'new_completion' => $newCompletion,
+            'current_completion' => $currentCompletion?->toDateString(),
+            'new_completion' => $newCompletion?->toDateString(),
             'days_saved' => $daysSaved,
         ];
     }
@@ -222,16 +200,12 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         return max(1, (int) ceil($months));
     }
 
-    /**
-     * Average monthly contribution over the contribution history.
-     * Falls back to equal division of remaining amount over months left.
-     */
     public function estimateCurrentMonthlyPayment(Goal $goal): int
     {
         $history = $this->monthlyContributionHistory($goal);
 
-        if ($history === []) {
-            return $this->requiredMonthlyPayment(
+        if (count($history) < self::MIN_CONTRIBUTION_MONTHS) {
+            return $this->requiredMonthlyPaymentWithInflation(
                 $goal->target_amount,
                 $goal->current_amount,
                 $this->getMonthsLeft($goal),
@@ -239,6 +213,22 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         }
 
         return (int) ceil(array_sum($history) / count($history));
+    }
+
+    public function expectedSavedNow(Goal $goal): ?int
+    {
+        if (! $goal->target_date) {
+            return null;
+        }
+
+        $plannedMonths = max(1, (int) floor($goal->started_at->diffInMonths($goal->target_date)));
+        $elapsedMonths = min($plannedMonths, max(0, (int) floor($goal->started_at->diffInMonths(Carbon::now()))));
+        $initialAmount = (int) $goal->contributions()
+            ->whereDate('date', $goal->started_at->toDateString())
+            ->sum('amount');
+        $plannedTotal = $goal->target_amount * $this->inflationFactor($plannedMonths, $this->getCurrentAnnualInflation());
+
+        return (int) round($initialAmount + ($plannedTotal - $initialAmount) * $elapsedMonths / $plannedMonths);
     }
 
     public function monthlyContributionHistory(Goal $goal, int $maxMonths = 12): array
@@ -271,6 +261,22 @@ class GoalCalculationService implements GoalCalculationServiceInterface
         }
 
         return array_values($totals);
+    }
+
+    /**
+     * Savings after the given months of equal payments. Deposits earn nothing for now:
+     * an interest rate of the goal would change only this.
+     */
+    private function savedAfter(int $currentAmount, int $monthlyPayment, int $months): float
+    {
+        return $currentAmount + $monthlyPayment * $months;
+    }
+
+    private function quantileAnnualRate(float $percentile, int $months): float
+    {
+        $months = min($months, InflationPathServiceInterface::QUANTILE_MONTHS);
+
+        return pow($this->inflationPaths->quantileFactor($percentile, $months), 12 / $months) - 1;
     }
 
     /**

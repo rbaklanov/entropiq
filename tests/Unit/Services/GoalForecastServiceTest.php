@@ -175,10 +175,67 @@ describe('forecast', function () {
         $forecast = $this->service->forecast($goal);
 
         expect($forecast->contributionSource)->toBe(GoalForecast::SOURCE_PLAN)
-            ->and($forecast->probabilityByTargetDate)->toBeGreaterThan(0.3)
-            ->and($forecast->probabilityByTargetDate)->toBeLessThan(0.7)
+            ->and($forecast->probabilityByTargetDate)->toBeGreaterThanOrEqual(0.45)
+            ->and($forecast->probabilityByTargetDate)->toBeLessThanOrEqual(0.65)
             ->and($forecast->completionP10)->not->toEqual($forecast->completionP90);
     });
+
+    it('keeps the plan near even odds with a large initial amount', function () {
+        seedVaryingForecastCpi(143);
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 100000000,
+            'current_amount' => 60000000,
+            'started_at' => '2026-12-01',
+            'target_date' => '2030-09-21',
+        ]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->probabilityByTargetDate)->toBeGreaterThanOrEqual(0.45)
+            ->and($forecast->probabilityByTargetDate)->toBeLessThanOrEqual(0.65);
+    });
+
+    it('lets the initial amount lose value with the rest of the target', function () {
+        seedVaryingForecastCpi(143);
+        $withSavings = Goal::factory()->for($this->user)->create([
+            'target_amount' => 2400000,
+            'current_amount' => 1200000,
+            'started_at' => '2026-05-01',
+            'target_date' => '2027-12-01',
+        ]);
+        $remainderOnly = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1200000,
+            'current_amount' => 0,
+            'started_at' => '2026-05-01',
+            'target_date' => '2027-12-01',
+        ]);
+        addMonthlyContributions($withSavings, [115000, 115000, 115000, 115000, 115000, 115000]);
+        addMonthlyContributions($remainderOnly, [115000, 115000, 115000, 115000, 115000, 115000]);
+
+        $savingsForecast = $this->service->forecast($withSavings);
+        $remainderForecast = $this->service->forecast($remainderOnly);
+
+        expect($savingsForecast->probabilityByTargetDate)->toBeLessThan($remainderForecast->probabilityByTargetDate)
+            ->and($savingsForecast->completionP50->gte($remainderForecast->completionP50))->toBeTrue();
+    });
+
+    it('meets the deadline in at least 80% of cases with the pessimistic scenario payment', function (string $targetDate) {
+        seedForecastCpi(array_map(fn (int $i) => round(100.6 + 0.5 * sin($i * 1.3) + 0.35 * cos($i * 0.41), 2), range(0, 142)));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 50000000,
+            'current_amount' => 5000000,
+            'started_at' => '2026-12-01',
+            'target_date' => $targetDate,
+        ]);
+        $scenarios = app(GoalCalculationService::class)->buildScenarios($goal);
+        $extra = $scenarios['pessimistic']['monthly_payment'] - $scenarios['baseline']['monthly_payment'];
+
+        $forecast = $this->service->forecast($goal, $extra);
+
+        expect($forecast->contributionSource)->toBe(GoalForecast::SOURCE_PLAN)
+            ->and($forecast->averageMonthlyContribution)->toBe($scenarios['baseline']['monthly_payment'])
+            ->and($forecast->probabilityByTargetDate)->toBeGreaterThanOrEqual(0.78);
+    })->with(['one year' => '2027-12-21', 'four years' => '2030-12-21', 'ten years' => '2036-12-21']);
 
     it('gives a new goal on the inflation-adjusted plan a real chance', function () {
         seedVaryingForecastCpi();
@@ -261,13 +318,13 @@ describe('forecast', function () {
             ->and($extra->additionalMonthly)->toBe(50000);
     });
 
-    it('reports the inflation window', function () {
-        seedVaryingForecastCpi(70);
+    it('takes the inflation history from January 2015', function () {
+        seedVaryingForecastCpi(160);
         $goal = Goal::factory()->for($this->user)->create(['started_at' => '2026-12-01']);
 
         $forecast = $this->service->forecast($goal);
 
-        expect($forecast->inflationFrom->toDateString())->toBe('2021-12-01')
+        expect($forecast->inflationFrom->toDateString())->toBe('2015-01-01')
             ->and($forecast->inflationTo->toDateString())->toBe('2026-11-01')
             ->and($forecast->simulations)->toBe(2000);
     });
