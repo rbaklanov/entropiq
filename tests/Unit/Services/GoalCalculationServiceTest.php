@@ -1,6 +1,9 @@
 <?php
 
 use App\Contracts\GoalCalculationServiceInterface;
+use App\Contracts\InflationPathServiceInterface;
+use App\Exceptions\GoalForecastUnavailable;
+use App\Models\CpiValue;
 use App\Models\Goal;
 use App\Models\User;
 use App\Services\GoalCalculationService;
@@ -13,6 +16,23 @@ beforeEach(function () {
     $this->service = app(GoalCalculationService::class);
     $this->user = User::factory()->create();
 });
+
+/**
+ * @param  list<float>  $pattern
+ */
+function seedCalculationCpi(array $pattern = [100.2, 100.9, 100.5, 101.4, 100.1, 100.7], int $months = 36): void
+{
+    $period = Carbon::create(2026, 11, 1)->subMonths($months - 1);
+
+    foreach (range(0, $months - 1) as $i) {
+        CpiValue::create([
+            'period' => $period->copy()->addMonths($i),
+            'category_code' => 'TOTAL',
+            'value' => $pattern[$i % count($pattern)],
+            'source' => 'test',
+        ]);
+    }
+}
 
 describe('requiredMonthlyPayment', function () {
     it('calculates simple division', function () {
@@ -79,16 +99,28 @@ describe('requiredMonthlyPaymentWithInflation', function () {
         expect($high)->toBeGreaterThan($low);
     });
 
-    it('matches research.md example approximately', function () {
-        // research.md: 200_000 ₽ goal, 12 months, inflation 9.5%
-        // GOAL_nominal = 200_000 * (1.095)^1 = 219_000
-        // PMT = 219_000 / 12 ≈ 18_250
-        $result = $this->service->requiredMonthlyPaymentWithInflation(20000000, 0, 12, 0.095);
+    it('matches the research.md example', function () {
+        expect($this->service->requiredMonthlyPaymentWithInflation(20000000, 0, 12, 0.095))->toBe(1825000)
+            ->and($this->service->requiredMonthlyPaymentWithInflation(20000000, 5000000, 12, 0.095))->toBe(1408334);
+    });
 
-        // 200_000 ₽ = 20_000_000 kopecks
-        // GOAL_nominal = 20_000_000 * 1.095 = 21_900_000
-        // PMT = 21_900_000 / 12 = 1_825_000
-        expect($result)->toBe(1825000);
+    it('grows the whole target with inflation and keeps the savings nominal', function () {
+        $expected = (int) ceil((100000000 * pow(1.0728, 45 / 12) - 4500000) / 45);
+
+        expect($this->service->requiredMonthlyPaymentWithInflation(100000000, 4500000, 45, 0.0728))->toBe($expected)
+            ->and($expected)->toBeGreaterThan((int) ceil(95500000 * pow(1.0728, 45 / 12) / 45));
+    });
+
+    it('returns zero when the savings cover the target grown with inflation', function () {
+        expect($this->service->requiredMonthlyPaymentWithInflation(1000000, 1200000, 12, 0.08))->toBe(0);
+    });
+});
+
+describe('inflationFactor', function () {
+    it('compounds the annual rate monthly', function () {
+        expect($this->service->inflationFactor(12, 0.08))->toEqualWithDelta(1.08, 1e-12)
+            ->and($this->service->inflationFactor(6, 0.08))->toEqualWithDelta(sqrt(1.08), 1e-12)
+            ->and($this->service->inflationFactor(0, 0.08))->toBe(1.0);
     });
 });
 
@@ -100,9 +132,23 @@ describe('predictCompletionMonths', function () {
     });
 
     it('returns zero when goal already achieved', function () {
-        $result = $this->service->predictCompletionMonths(1000000, 1000000, 50000);
+        expect($this->service->predictCompletionMonths(1000000, 1000000, 50000))->toBe(0)
+            ->and($this->service->predictCompletionMonths(1000000, 1000000, 0))->toBe(0);
+    });
 
-        expect($result)->toBe(0);
+    it('meets the deadline with exactly the required payment with inflation', function (int $target, int $current, int $months, float $inflation) {
+        $payment = $this->service->requiredMonthlyPaymentWithInflation($target, $current, $months, $inflation);
+
+        expect($this->service->predictCompletionMonths($target, $current, $payment, $inflation))->toBeLessThanOrEqual($months);
+    })->with([
+        'university' => [100000000, 4500000, 45, 0.0728],
+        'two years' => [2400000, 0, 24, 0.08],
+        'with savings' => [20000000, 5000000, 12, 0.095],
+        'ten years' => [500000000, 0, 120, 0.12],
+    ]);
+
+    it('counts the initial amount as savings that do not grow', function () {
+        expect($this->service->predictCompletionMonths(1000000, 900000, 20000, 0.12))->toBe(10);
     });
 
     it('calculates months for simple case', function () {
@@ -143,36 +189,73 @@ describe('predictCompletionDate', function () {
 });
 
 describe('buildScenarios', function () {
-    it('returns three scenarios with correct inflation values relative to current CPI', function () {
+    it('takes the baseline from the current rate and matches the required payment with inflation', function () {
+        seedCalculationCpi();
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 5000000,
-            'current_amount' => 0,
-            'target_date' => now()->addMonths(12),
+            'current_amount' => 1000000,
+            'target_date' => now()->addMonths(24),
         ]);
 
         $result = $this->service->buildScenarios($goal);
-        $baseline = $this->service->getCurrentAnnualInflation();
+        $monthsLeft = $this->service->getMonthsLeft($goal);
 
-        expect($result)->toHaveKeys(['optimistic', 'baseline', 'pessimistic']);
-        expect($result['baseline']['inflation'])->toBe($baseline);
-        expect($result['optimistic']['inflation'])->toBe(max(0.01, $baseline - 0.04));
-        expect($result['pessimistic']['inflation'])->toBe($baseline + 0.05);
+        expect($result)->toHaveKeys(['optimistic', 'baseline', 'pessimistic'])
+            ->and($result['baseline']['inflation'])->toBe($this->service->getCurrentAnnualInflation())
+            ->and($result['baseline']['monthly_payment'])
+            ->toBe($this->service->requiredMonthlyPaymentWithInflation(5000000, 1000000, $monthsLeft));
     });
 
-    it('pessimistic requires higher monthly payment', function () {
+    it('takes the optimistic and pessimistic rates from the 20% and 80% inflation quantiles', function () {
+        seedCalculationCpi([100.2, 100.9, 100.5, 101.4, 100.1, 100.7, 100.3, 101.1, 99.9, 100.6, 100.4, 101.8, 100.2, 100.5]);
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 5000000,
             'current_amount' => 0,
-            'target_date' => now()->addMonths(12),
+            'target_date' => now()->addMonths(24),
+        ]);
+        $paths = app(InflationPathServiceInterface::class);
+
+        $result = $this->service->buildScenarios($goal);
+
+        expect($result['optimistic']['inflation'])->toEqualWithDelta(pow($paths->quantileFactor(0.2, 24), 0.5) - 1, 1e-12)
+            ->and($result['pessimistic']['inflation'])->toEqualWithDelta(pow($paths->quantileFactor(0.8, 24), 0.5) - 1, 1e-12)
+            ->and($result['optimistic']['inflation'])->toBeLessThan($result['baseline']['inflation'])
+            ->and($result['pessimistic']['inflation'])->toBeGreaterThan($result['baseline']['inflation'])
+            ->and($result['optimistic']['monthly_payment'])->toBeLessThan($result['baseline']['monthly_payment'])
+            ->and($result['pessimistic']['monthly_payment'])->toBeGreaterThan($result['baseline']['monthly_payment']);
+    });
+
+    it('rates a short deadline over a year', function () {
+        seedCalculationCpi([100.2, 100.9, 100.5, 101.4, 100.1, 100.7, 100.3, 101.1, 99.9, 100.6, 100.4, 101.8, 100.2, 100.5]);
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 5000000,
+            'current_amount' => 0,
+            'target_date' => now()->addMonths(2),
+        ]);
+        $paths = app(InflationPathServiceInterface::class);
+
+        $result = $this->service->buildScenarios($goal);
+
+        expect($result['optimistic']['inflation'])->toEqualWithDelta($paths->quantileFactor(0.2, 12) - 1, 1e-12)
+            ->and($result['pessimistic']['inflation'])->toEqualWithDelta($paths->quantileFactor(0.8, 12) - 1, 1e-12);
+    });
+
+    it('collapses to the current rate when every month of the history is the same', function () {
+        seedCalculationCpi([100.6]);
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 5000000,
+            'current_amount' => 0,
+            'target_date' => now()->addMonths(30),
         ]);
 
         $result = $this->service->buildScenarios($goal);
 
-        expect($result['pessimistic']['monthly_payment'])
-            ->toBeGreaterThan($result['optimistic']['monthly_payment']);
+        expect($result['optimistic']['inflation'])->toEqualWithDelta($result['baseline']['inflation'], 1e-9)
+            ->and($result['pessimistic']['inflation'])->toEqualWithDelta($result['baseline']['inflation'], 1e-9);
     });
 
-    it('all scenarios have completion dates', function () {
+    it('gives every scenario a completion date at the current pace', function () {
+        seedCalculationCpi();
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 5000000,
             'current_amount' => 1000000,
@@ -183,44 +266,60 @@ describe('buildScenarios', function () {
 
         $result = $this->service->buildScenarios($goal);
 
-        expect($result['optimistic']['completion_date'])->not->toBeNull();
-        expect($result['baseline']['completion_date'])->not->toBeNull();
-        expect($result['pessimistic']['completion_date'])->not->toBeNull();
+        expect($result['optimistic']['completion_date'])->not->toBeNull()
+            ->and($result['baseline']['completion_date'])->not->toBeNull()
+            ->and($result['pessimistic']['completion_date'])->not->toBeNull()
+            ->and($result['optimistic']['completion_date'] <= $result['pessimistic']['completion_date'])->toBeTrue();
+    });
+
+    it('is unavailable without a year of inflation history', function () {
+        seedCalculationCpi([100.5], 11);
+        $goal = Goal::factory()->for($this->user)->create(['target_date' => now()->addMonths(12)]);
+
+        expect(fn () => $this->service->buildScenarios($goal))
+            ->toThrow(fn (GoalForecastUnavailable $e) => expect($e->reason)->toBe(GoalForecastUnavailable::INFLATION_HISTORY_MISSING));
     });
 });
 
 describe('whatIf', function () {
-    it('returns correct structure', function () {
+    beforeEach(function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+    });
+
+    it('starts from the current pace and adds the extra amount', function () {
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 5000000,
             'current_amount' => 1000000,
+            'started_at' => '2026-08-10',
+            'target_date' => '2027-12-21',
+        ]);
+        $goal->contributions()->create(['amount' => 200000, 'date' => '2026-09-10']);
+        $goal->contributions()->create(['amount' => 300000, 'date' => '2026-10-10']);
+        $goal->contributions()->create(['amount' => 250000, 'date' => '2026-11-10']);
+
+        $result = $this->service->whatIf($goal, 50000);
+        $months = $this->service->predictCompletionMonths(5000000, 1000000, 250000);
+
+        expect($result['current_monthly'])->toBe(250000)
+            ->and($result['new_monthly'])->toBe(300000)
+            ->and($result['current_completion'])->toBe(Carbon::create(2026, 12, 1)->addMonths($months)->toDateString());
+    });
+
+    it('saves nothing without an extra amount', function () {
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 3000000,
+            'current_amount' => 1500000,
             'started_at' => now()->subMonths(3),
             'target_date' => now()->addMonths(12),
         ]);
 
-        $result = $this->service->whatIf($goal, 50000);
+        $result = $this->service->whatIf($goal, 0);
 
-        expect($result)->toHaveKeys([
-            'current_monthly', 'new_monthly',
-            'current_completion', 'new_completion',
-            'days_saved',
-        ]);
+        expect($result['days_saved'])->toBe(0)
+            ->and($result['new_completion'])->toBe($result['current_completion']);
     });
 
-    it('new monthly equals current plus additional', function () {
-        $goal = Goal::factory()->for($this->user)->create([
-            'target_amount' => 5000000,
-            'current_amount' => 1000000,
-            'started_at' => now()->subMonths(3),
-            'target_date' => now()->addMonths(12),
-        ]);
-
-        $result = $this->service->whatIf($goal, 50000);
-
-        expect($result['new_monthly'])->toBe($result['current_monthly'] + 50000);
-    });
-
-    it('days saved is positive with additional payment', function () {
+    it('moves the completion earlier with an extra amount', function () {
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 3000000,
             'current_amount' => 1500000,
@@ -230,20 +329,25 @@ describe('whatIf', function () {
 
         $result = $this->service->whatIf($goal, 500000);
 
-        expect($result['days_saved'])->toBeGreaterThan(0);
+        expect($result['days_saved'])->toBeGreaterThan(0)
+            ->and(Carbon::parse($result['new_completion'])->lt(Carbon::parse($result['current_completion'])))->toBeTrue()
+            ->and($result['days_saved'])->toBe((int) Carbon::parse($result['new_completion'])->diffInDays(Carbon::parse($result['current_completion'])));
     });
 
-    it('new completion is earlier than current', function () {
+    it('has no current completion when nothing is saved', function () {
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 3000000,
-            'current_amount' => 1500000,
-            'started_at' => now()->subMonths(3),
-            'target_date' => now()->addMonths(12),
+            'current_amount' => 0,
+            'started_at' => '2026-07-01',
+            'target_date' => '2027-12-21',
         ]);
 
         $result = $this->service->whatIf($goal, 500000);
 
-        expect(Carbon::parse($result['new_completion'])->lt(Carbon::parse($result['current_completion'])))->toBeTrue();
+        expect($result['current_monthly'])->toBe(0)
+            ->and($result['current_completion'])->toBeNull()
+            ->and($result['new_completion'])->not->toBeNull()
+            ->and($result['days_saved'])->toBe(0);
     });
 });
 
@@ -291,17 +395,18 @@ describe('getMonthsLeft', function () {
 });
 
 describe('estimateCurrentMonthlyPayment', function () {
-    it('averages monthly contributions after the start month', function () {
+    it('averages three or more months of contributions after the start month', function () {
         Carbon::setTestNow('2026-12-21 10:00:00');
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 1200000,
-            'current_amount' => 600000,
-            'started_at' => '2026-09-10',
+            'current_amount' => 750000,
+            'started_at' => '2026-08-10',
             'target_date' => '2027-09-10',
         ]);
-        $goal->contributions()->create(['amount' => 300000, 'date' => '2026-09-10']);
-        $goal->contributions()->create(['amount' => 100000, 'date' => '2026-10-05']);
-        $goal->contributions()->create(['amount' => 200000, 'date' => '2026-11-15']);
+        $goal->contributions()->create(['amount' => 300000, 'date' => '2026-08-10']);
+        $goal->contributions()->create(['amount' => 100000, 'date' => '2026-09-05']);
+        $goal->contributions()->create(['amount' => 200000, 'date' => '2026-10-15']);
+        $goal->contributions()->create(['amount' => 150000, 'date' => '2026-11-15']);
 
         expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(150000);
     });
@@ -311,25 +416,66 @@ describe('estimateCurrentMonthlyPayment', function () {
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 5000000,
             'current_amount' => 3100000,
-            'started_at' => '2026-09-01',
+            'started_at' => '2026-08-01',
             'target_date' => '2027-09-01',
         ]);
-        $goal->contributions()->create(['amount' => 3000000, 'date' => '2026-09-01']);
+        $goal->contributions()->create(['amount' => 3000000, 'date' => '2026-08-01']);
         $goal->contributions()->create(['amount' => 100000, 'date' => '2026-10-20']);
 
-        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(50000);
+        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(33334);
     });
 
-    it('falls back to equal division without full months of history', function () {
+    it('takes the required payment with inflation below three months of history', function (string $startedAt) {
         Carbon::setTestNow('2026-12-21 10:00:00');
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 1200000,
-            'current_amount' => 0,
-            'started_at' => '2026-12-01',
+            'current_amount' => 200000,
+            'started_at' => $startedAt,
             'target_date' => null,
         ]);
+        $goal->contributions()->create(['amount' => 500000, 'date' => '2026-11-15']);
 
-        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(100000);
+        expect($this->service->estimateCurrentMonthlyPayment($goal))
+            ->toBe($this->service->requiredMonthlyPaymentWithInflation(1200000, 200000, 12));
+    })->with(['no full month' => '2026-12-01', 'two months' => '2026-09-20']);
+});
+
+describe('expectedSavedNow', function () {
+    it('follows a straight line to the target grown with inflation', function () {
+        Carbon::setTestNow('2026-07-01 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1200000,
+            'current_amount' => 0,
+            'started_at' => '2026-01-01',
+            'target_date' => '2027-01-01',
+        ]);
+
+        expect($this->service->expectedSavedNow($goal))->toBe((int) round(1200000 * 1.095 / 2));
+    });
+
+    it('expects the initial amount right after the start and the grown target after the deadline', function () {
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1200000,
+            'current_amount' => 300000,
+            'started_at' => '2026-01-01',
+            'target_date' => '2027-01-01',
+        ]);
+        $goal->contributions()->create(['amount' => 300000, 'date' => '2026-01-01']);
+
+        Carbon::setTestNow('2026-01-20 10:00:00');
+        expect($this->service->expectedSavedNow($goal))->toBe(300000);
+
+        Carbon::setTestNow('2026-07-01 10:00:00');
+        expect($this->service->expectedSavedNow($goal))->toBe((int) round(300000 + (1200000 * 1.095 - 300000) / 2));
+
+        Carbon::setTestNow('2027-05-01 10:00:00');
+        expect($this->service->expectedSavedNow($goal))->toBe((int) round(1200000 * 1.095));
+    });
+
+    it('is null without a deadline', function () {
+        $goal = Goal::factory()->for($this->user)->create(['target_date' => null]);
+
+        expect($this->service->expectedSavedNow($goal))->toBeNull();
     });
 });
 

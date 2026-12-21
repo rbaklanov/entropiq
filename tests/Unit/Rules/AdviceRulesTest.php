@@ -171,16 +171,20 @@ describe('OverspendingRule', function () {
 });
 
 describe('GoalBehindScheduleRule', function () {
-    it('returns null when no active goals', function () {
-        $rule = new GoalBehindScheduleRule;
-
-        expect($rule->evaluate($this->user))->toBeNull();
+    beforeEach(function () {
+        Carbon::setTestNow('2026-07-01');
+        $this->rule = app(GoalBehindScheduleRule::class);
     });
 
-    it('returns null when goal is on track', function () {
-        Carbon::setTestNow('2026-07-01');
-        $rule = new GoalBehindScheduleRule;
+    afterEach(function () {
+        Carbon::setTestNow();
+    });
 
+    it('returns null when no active goals', function () {
+        expect($this->rule->evaluate($this->user))->toBeNull();
+    });
+
+    it('returns null when goal is on track with inflation', function () {
         Goal::factory()->for($this->user)->create([
             'target_amount' => 100000,
             'current_amount' => 55000,
@@ -189,38 +193,47 @@ describe('GoalBehindScheduleRule', function () {
             'status' => GoalStatus::Active,
         ]);
 
-        expect($rule->evaluate($this->user))->toBeNull();
-
-        Carbon::setTestNow();
+        expect($this->rule->evaluate($this->user))->toBeNull();
     });
 
-    it('triggers when goal lags behind schedule by 10%+', function () {
-        Carbon::setTestNow('2026-07-01');
-        $rule = new GoalBehindScheduleRule;
-
+    it('triggers when goal lags the plan with inflation by 10%+', function () {
         Goal::factory()->for($this->user)->create([
             'name' => 'Test Goal',
             'target_amount' => 100000,
-            'current_amount' => 10000,
+            'current_amount' => 44000,
             'started_at' => Carbon::create(2026, 1, 1),
             'target_date' => Carbon::create(2027, 1, 1),
             'status' => GoalStatus::Active,
         ]);
 
-        $result = $rule->evaluate($this->user);
+        $result = $this->rule->evaluate($this->user);
 
-        expect($result)->not->toBeNull();
-        expect($result->ruleKey)->toBe('goal_behind_schedule');
-        expect($result->basisData['goal_name'])->toBe('Test Goal');
-        expect($result->basisData['lag_percent'])->toBeGreaterThanOrEqual(10);
+        expect($result)->not->toBeNull()
+            ->and($result->ruleKey)->toBe('goal_behind_schedule')
+            ->and($result->basisData['goal_name'])->toBe('Test Goal')
+            ->and($result->basisData['expected_percent'])->toBe(55)
+            ->and($result->basisData['actual_percent'])->toBe(44)
+            ->and($result->basisData['lag_percent'])->toBe(11);
+    });
 
-        Carbon::setTestNow();
+    it('expects more than the target near the deadline', function () {
+        Carbon::setTestNow('2027-01-01');
+        Goal::factory()->for($this->user)->create([
+            'target_amount' => 100000,
+            'current_amount' => 90000,
+            'started_at' => Carbon::create(2026, 1, 1),
+            'target_date' => Carbon::create(2027, 1, 1),
+            'status' => GoalStatus::Active,
+        ]);
+
+        $result = app(GoalBehindScheduleRule::class)->evaluate($this->user);
+
+        expect($result->basisData['expected_percent'])->toBe(110)
+            ->and($result->basisData['actual_percent'])->toBe(90)
+            ->and($result->body)->toContain('Ожидаемый прогресс: 110%, фактический: 90%');
     });
 
     it('ignores achieved and cancelled goals', function () {
-        Carbon::setTestNow('2026-07-01');
-        $rule = new GoalBehindScheduleRule;
-
         Goal::factory()->for($this->user)->achieved()->create([
             'started_at' => Carbon::create(2026, 1, 1),
             'target_date' => Carbon::create(2027, 1, 1),
@@ -230,9 +243,7 @@ describe('GoalBehindScheduleRule', function () {
             'target_date' => Carbon::create(2027, 1, 1),
         ]);
 
-        expect($rule->evaluate($this->user))->toBeNull();
-
-        Carbon::setTestNow();
+        expect($this->rule->evaluate($this->user))->toBeNull();
     });
 });
 

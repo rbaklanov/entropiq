@@ -101,8 +101,7 @@ class Dashboard extends Component
         $goalData = $goals->map(function (Goal $goal) use ($calc, $currentInflation) {
             $monthsLeft = $calc->getMonthsLeft($goal);
             $nominalProgress = $goal->progressPercent();
-            $yearsLeft = $monthsLeft / 12;
-            $inflatedTarget = $goal->target_amount * pow(1 + $currentInflation, $yearsLeft);
+            $inflatedTarget = $goal->target_amount * $calc->inflationFactor($monthsLeft, $currentInflation);
             $realProgress = $inflatedTarget > 0
                 ? min(100, (int) round($goal->current_amount / $inflatedTarget * 100))
                 : $nominalProgress;

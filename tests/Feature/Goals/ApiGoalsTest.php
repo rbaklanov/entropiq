@@ -326,6 +326,7 @@ describe('GET /api/v1/goals/{id}/scenarios', function () {
     });
 
     it('returns three scenarios', function () {
+        seedTotalCpiHistory();
         [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
@@ -344,6 +345,7 @@ describe('GET /api/v1/goals/{id}/scenarios', function () {
     });
 
     it('pessimistic payment is highest', function () {
+        seedTotalCpiHistory(36, [100.2, 100.9, 100.5, 101.4, 100.1, 100.7, 100.3, 101.1, 99.9, 100.6, 100.4, 101.8, 100.2, 100.5]);
         [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
@@ -357,7 +359,18 @@ describe('GET /api/v1/goals/{id}/scenarios', function () {
             ->json();
 
         expect($response['pessimistic']['monthly_payment'])
-            ->toBeGreaterThan($response['optimistic']['monthly_payment']);
+            ->toBeGreaterThan($response['baseline']['monthly_payment'])
+            ->and($response['baseline']['monthly_payment'])->toBeGreaterThan($response['optimistic']['monthly_payment']);
+    });
+
+    it('is unavailable without a year of inflation history', function () {
+        [$user, $token] = authenticatedGoalUser(premium: true);
+        $goal = Goal::factory()->for($user)->create(['target_date' => now()->addMonths(12)]);
+
+        $this->withHeaders(goalAuthHeaders($token))
+            ->getJson("/api/v1/goals/{$goal->id}/scenarios")
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'inflation_history_missing');
     });
 });
 

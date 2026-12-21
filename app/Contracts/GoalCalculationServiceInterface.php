@@ -7,6 +7,11 @@ use Illuminate\Support\Carbon;
 
 interface GoalCalculationServiceInterface
 {
+    /**
+     * Below this many full months of contributions the pace is the required payment with inflation.
+     */
+    public const MIN_CONTRIBUTION_MONTHS = 3;
+
     public function getCurrentAnnualInflation(): float;
 
     public function requiredMonthlyPayment(int $targetAmount, int $currentAmount, int $monthsLeft): int;
@@ -17,6 +22,11 @@ interface GoalCalculationServiceInterface
         int $monthsLeft,
         ?float $annualInflation = null,
     ): int;
+
+    /**
+     * How many times prices grow over the given months at the annual rate.
+     */
+    public function inflationFactor(int $months, float $annualInflation): float;
 
     /**
      * @return array{
@@ -51,5 +61,15 @@ interface GoalCalculationServiceInterface
      */
     public function monthlyContributionHistory(Goal $goal, int $maxMonths = 12): array;
 
+    /**
+     * Average of the contribution history from MIN_CONTRIBUTION_MONTHS full months on,
+     * otherwise the required payment with inflation.
+     */
     public function estimateCurrentMonthlyPayment(Goal $goal): int;
+
+    /**
+     * Savings the goal should have by now on a straight line from the initial amount at the start
+     * to the target grown with inflation at the deadline. Null without a deadline.
+     */
+    public function expectedSavedNow(Goal $goal): ?int;
 }
