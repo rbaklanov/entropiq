@@ -21,6 +21,7 @@ final readonly class GoalForecast
         public int $horizonMonths,
         public string $contributionSource,
         public int $contributionMonths,
+        public int $averageMonthlyContribution,
         public Carbon $inflationFrom,
         public Carbon $inflationTo,
     ) {}
@@ -37,6 +38,7 @@ final readonly class GoalForecast
      *     horizon_months: int,
      *     contribution_source: string,
      *     contribution_months: int,
+     *     average_monthly_contribution: int,
      *     inflation_from: string,
      *     inflation_to: string,
      * }
@@ -54,6 +56,7 @@ final readonly class GoalForecast
             'horizon_months' => $this->horizonMonths,
             'contribution_source' => $this->contributionSource,
             'contribution_months' => $this->contributionMonths,
+            'average_monthly_contribution' => $this->averageMonthlyContribution,
             'inflation_from' => $this->inflationFrom->toDateString(),
             'inflation_to' => $this->inflationTo->toDateString(),
         ];

@@ -7,6 +7,13 @@
         $probability < 0.5 => 'text-warning-600',
         default => 'text-gray-900',
     };
+    $rubles = fn (int $cents) => number_format($cents / 100, 0, '.', ' ').' ₽';
+    $deadlineMonth = $probability !== null ? $goal->target_date->copy()->startOfMonth() : null;
+    $delayMonths = $deadlineMonth && $forecast->completionP50?->gt($deadlineMonth)
+        ? (int) $deadlineMonth->diffInMonths($forecast->completionP50)
+        : 0;
+    $singleMonth = $forecast->completionP10 && $forecast->completionP90 && $forecast->completionP10->eq($forecast->completionP90);
+    $fromHistory = $forecast->contributionSource === \App\Dto\GoalForecast::SOURCE_HISTORY;
 @endphp
 
 <div class="space-y-4 rounded-md border border-gray-200 bg-white p-6" data-testid="goal-forecast">
@@ -34,19 +41,37 @@
             </div>
         @endif
 
+        @if($fromHistory)
+            <p class="text-[15px] text-gray-900" data-testid="forecast-pace">
+                {{ $probability !== null
+                    ? __('goals.forecast_pace_needed', ['average' => $rubles($forecast->averageMonthlyContribution), 'needed' => $rubles($this->monthlyPaymentInflation)])
+                    : __('goals.forecast_pace', ['average' => $rubles($forecast->averageMonthlyContribution)]) }}
+            </p>
+        @endif
+
         <div class="space-y-1 text-[15px] text-gray-900">
             <p>
-                {{ __('goals.forecast_range', [
-                    'from' => $monthFormat($forecast->completionP10),
-                    'to' => $forecast->completionP90
-                        ? $monthFormat($forecast->completionP90)
-                        : __('goals.forecast_later', ['date' => $monthFormat($forecastHorizonEnd)]),
-                ]) }}
+                @if($singleMonth)
+                    {{ __('goals.forecast_single_month', ['date' => $monthFormat($forecast->completionP50)]) }}
+                @else
+                    {{ __('goals.forecast_range', [
+                        'from' => $monthFormat($forecast->completionP10),
+                        'to' => $forecast->completionP90
+                            ? $monthFormat($forecast->completionP90)
+                            : __('goals.forecast_later', ['date' => $monthFormat($forecastHorizonEnd)]),
+                    ]) }}
+                @endif
             </p>
             <p class="text-sm text-gray-500">
-                {{ $forecast->completionP50
-                    ? __('goals.forecast_median', ['date' => $monthFormat($forecast->completionP50)])
-                    : __('goals.forecast_median_later', ['date' => $monthFormat($forecastHorizonEnd)]) }}
+                @if(! $forecast->completionP50)
+                    {{ __('goals.forecast_median_later', ['date' => $monthFormat($forecastHorizonEnd)]) }}
+                @elseif($delayMonths > 0 && $singleMonth)
+                    {{ __('goals.forecast_late', ['months' => $delayMonths]) }}
+                @elseif($delayMonths > 0)
+                    {{ __('goals.forecast_median_late', ['date' => $monthFormat($forecast->completionP50), 'months' => $delayMonths]) }}
+                @elseif(! $singleMonth)
+                    {{ __('goals.forecast_median', ['date' => $monthFormat($forecast->completionP50)]) }}
+                @endif
             </p>
         </div>
     @endif
