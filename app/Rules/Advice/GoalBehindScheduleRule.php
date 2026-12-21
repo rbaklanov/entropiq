@@ -3,38 +3,53 @@
 namespace App\Rules\Advice;
 
 use App\Contracts\AdviceRuleInterface;
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Dto\AdvicePayload;
 use App\Enums\GoalStatus;
 use App\Models\Goal;
 use App\Models\User;
-use Illuminate\Support\Carbon;
 
 class GoalBehindScheduleRule implements AdviceRuleInterface
 {
+    private const LAG_THRESHOLD = 0.10;
+
+    public function __construct(
+        private readonly GoalCalculationServiceInterface $calculationService,
+    ) {}
+
     public function evaluate(User $user): ?AdvicePayload
     {
         $goals = Goal::where('user_id', $user->id)
             ->where('status', GoalStatus::Active)
             ->whereNotNull('target_date')
+            ->where('target_amount', '>', 0)
             ->get();
 
         $worstGoal = null;
+        $worstExpected = 0;
         $worstLag = 0.0;
 
         foreach ($goals as $goal) {
-            $lag = $this->calculateLag($goal);
+            $expected = $this->calculationService->expectedSavedNow($goal);
 
-            if ($lag !== null && $lag > $worstLag) {
+            if ($expected === null) {
+                continue;
+            }
+
+            $lag = ($expected - $goal->current_amount) / $goal->target_amount;
+
+            if ($lag > $worstLag) {
                 $worstLag = $lag;
+                $worstExpected = $expected;
                 $worstGoal = $goal;
             }
         }
 
-        if (! $worstGoal || $worstLag < 0.10) {
+        if (! $worstGoal || $worstLag < self::LAG_THRESHOLD) {
             return null;
         }
 
-        $expectedPercent = (int) round($this->expectedProgress($worstGoal) * 100);
+        $expectedPercent = (int) round($worstExpected / $worstGoal->target_amount * 100);
         $actualPercent = (int) round($worstGoal->progressPercent());
         $lagPercent = (int) round($worstLag * 100);
 
@@ -51,35 +66,5 @@ class GoalBehindScheduleRule implements AdviceRuleInterface
                 'lag_percent' => $lagPercent,
             ],
         );
-    }
-
-    private function calculateLag(Goal $goal): ?float
-    {
-        $expected = $this->expectedProgress($goal);
-
-        if ($expected <= 0) {
-            return null;
-        }
-
-        $actual = $goal->target_amount > 0
-            ? $goal->current_amount / $goal->target_amount
-            : 0;
-
-        $lag = $expected - $actual;
-
-        return $lag > 0 ? $lag : null;
-    }
-
-    private function expectedProgress(Goal $goal): float
-    {
-        $totalDays = $goal->started_at->diffInDays($goal->target_date);
-
-        if ($totalDays <= 0) {
-            return 1.0;
-        }
-
-        $elapsedDays = $goal->started_at->diffInDays(Carbon::now());
-
-        return min(1.0, $elapsedDays / $totalDays);
     }
 }

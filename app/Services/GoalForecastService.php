@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\GoalForecastServiceInterface;
-use App\Contracts\InflationServiceInterface;
+use App\Contracts\InflationPathServiceInterface;
 use App\Dto\GoalForecast;
 use App\Enums\GoalStatus;
 use App\Exceptions\GoalForecastUnavailable;
@@ -21,16 +21,8 @@ class GoalForecastService implements GoalForecastServiceInterface
 
     private const MAX_HORIZON_MONTHS = 600;
 
-    private const INFLATION_WINDOW_MONTHS = 60;
-
-    private const MIN_INFLATION_MONTHS = 12;
-
-    private const MIN_CONTRIBUTION_MONTHS = 3;
-
-    private const INFLATION_BLOCK_MONTHS = 12;
-
     public function __construct(
-        private readonly InflationServiceInterface $inflationService,
+        private readonly InflationPathServiceInterface $inflationPaths,
         private readonly GoalCalculationServiceInterface $calculationService,
     ) {}
 
@@ -40,23 +32,18 @@ class GoalForecastService implements GoalForecastServiceInterface
             throw new GoalForecastUnavailable(GoalForecastUnavailable::GOAL_NOT_ACTIVE);
         }
 
-        $inflation = $this->inflationService->recentTotalMonthlyIndices(self::INFLATION_WINDOW_MONTHS);
-
-        if (count($inflation['values']) < self::MIN_INFLATION_MONTHS || ! $inflation['from'] || ! $inflation['to']) {
-            throw new GoalForecastUnavailable(GoalForecastUnavailable::INFLATION_HISTORY_MISSING);
-        }
-
+        $inflation = $this->inflationPaths->history();
         $monthsLeft = $this->calculationService->getMonthsLeft($goal);
         $history = $this->calculationService->monthlyContributionHistory($goal);
-        $fromHistory = count($history) >= self::MIN_CONTRIBUTION_MONTHS;
-        $contributions = $fromHistory
-            ? $history
-            : [$this->calculationService->requiredMonthlyPaymentWithInflation($goal->target_amount, $goal->current_amount, $monthsLeft)];
+        $averageContribution = $this->calculationService->estimateCurrentMonthlyPayment($goal);
+        $fromHistory = count($history) >= GoalCalculationServiceInterface::MIN_CONTRIBUTION_MONTHS;
+        $contributions = $fromHistory ? $history : [$averageContribution];
         $horizon = min(self::MAX_HORIZON_MONTHS, max(self::MIN_HORIZON_MONTHS, 3 * $monthsLeft));
 
         $completionMonths = $this->simulate(
-            remaining: $goal->remainingAmount(),
-            inflationIndices: $this->centeredIndices($inflation['values'], $this->calculationService->getCurrentAnnualInflation()),
+            targetAmount: $goal->target_amount,
+            currentAmount: $goal->current_amount,
+            inflationIndices: $inflation['values'],
             contributions: $contributions,
             additionalMonthly: $additionalMonthly,
             horizon: $horizon,
@@ -78,7 +65,7 @@ class GoalForecastService implements GoalForecastServiceInterface
             horizonMonths: $horizon,
             contributionSource: $fromHistory ? GoalForecast::SOURCE_HISTORY : GoalForecast::SOURCE_PLAN,
             contributionMonths: count($history),
-            averageMonthlyContribution: (int) ceil(array_sum($contributions) / count($contributions)),
+            averageMonthlyContribution: $averageContribution,
             inflationFrom: $inflation['from'],
             inflationTo: $inflation['to'],
         );
@@ -87,6 +74,7 @@ class GoalForecastService implements GoalForecastServiceInterface
     /**
      * Month of reaching the goal in each simulation, sorted, null when not reached within the horizon.
      *
+     * The whole target grows with prices and the savings, the initial amount included, do not.
      * Every simulation has its own random stream, so a run with an extra monthly amount sees the same
      * inflation and contributions as the base run and can only reach the goal earlier.
      *
@@ -95,14 +83,15 @@ class GoalForecastService implements GoalForecastServiceInterface
      * @return list<?int>
      */
     private function simulate(
-        int $remaining,
+        int $targetAmount,
+        int $currentAmount,
         array $inflationIndices,
         array $contributions,
         int $additionalMonthly,
         int $horizon,
         int $seed,
     ): array {
-        if ($remaining <= 0) {
+        if ($currentAmount >= $targetAmount) {
             return array_fill(0, self::SIMULATIONS, 0);
         }
 
@@ -110,25 +99,27 @@ class GoalForecastService implements GoalForecastServiceInterface
             return array_fill(0, self::SIMULATIONS, null);
         }
 
-        $inflationCount = count($inflationIndices);
+        $blocks = $this->inflationPaths->blocks($inflationIndices);
+        $lastBlock = count($blocks) - 1;
         $lastContribution = count($contributions) - 1;
         $reached = [];
         $notReached = 0;
 
         for ($simulation = 0; $simulation < self::SIMULATIONS; $simulation++) {
             $randomizer = new Randomizer(new Mt19937($seed + $simulation));
-            $inflationPosition = 0;
-            $need = (float) $remaining;
-            $saved = 0;
+            $block = [];
+            $need = (float) $targetAmount;
+            $saved = $currentAmount;
             $month = null;
 
             for ($current = 1; $current <= $horizon; $current++) {
-                if (($current - 1) % self::INFLATION_BLOCK_MONTHS === 0) {
-                    $inflationPosition = $randomizer->getInt(0, $inflationCount - 1);
+                $blockOffset = ($current - 1) % InflationPathServiceInterface::BLOCK_MONTHS;
+
+                if ($blockOffset === 0) {
+                    $block = $blocks[$randomizer->getInt(0, $lastBlock)];
                 }
 
-                $need *= $inflationIndices[$inflationPosition];
-                $inflationPosition = ($inflationPosition + 1) % $inflationCount;
+                $need *= $block[$blockOffset];
 
                 $contribution = $lastContribution === 0
                     ? $contributions[0]
@@ -192,23 +183,6 @@ class GoalForecastService implements GoalForecastServiceInterface
         }
 
         return $goal->target_date->copy()->startOfDay()->gt(Carbon::today());
-    }
-
-    /**
-     * Rescales the history so its average annual rate equals the current one.
-     *
-     * The required contribution with inflation is planned on the current annual rate, so the
-     * simulation keeps that level and takes only the spread from the history.
-     *
-     * @param  list<float>  $indices
-     * @return list<float>
-     */
-    private function centeredIndices(array $indices, float $annualInflation): array
-    {
-        $historyMonthlyLog = array_sum(array_map(log(...), $indices)) / count($indices);
-        $factor = exp(log(1 + $annualInflation) / 12 - $historyMonthlyLog);
-
-        return array_map(fn (float $index): float => $index * $factor, $indices);
     }
 
     private function seed(Goal $goal): int

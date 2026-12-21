@@ -63,6 +63,8 @@ return [
     'forecast_median_late' => 'В половине вариантов к :date, на :months мес. позже срока.',
     'forecast_pace' => 'Вы откладываете в среднем :average в месяц.',
     'forecast_pace_needed' => 'Вы откладываете в среднем :average в месяц, для срока с учётом инфляции нужно :needed.',
+    'forecast_confident' => 'Чтобы успеть с вероятностью 80%, откладывайте :amount в месяц.',
+    'forecast_confident_hint' => 'Если вносить эту сумму каждый месяц без пропусков.',
     'forecast_later' => 'позже :date',
     'forecast_median' => 'В половине вариантов к :date.',
     'forecast_median_later' => 'В половине вариантов позже :date.',

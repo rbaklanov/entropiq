@@ -30,21 +30,22 @@
         </p>
     @endif
 
-    @if($whatIf['days_saved'] > 0)
-        <div class="rounded-md border border-primary-200 bg-primary-50 p-4">
-            @php
-                $days = $whatIf['days_saved'];
-                if ($days >= 30) {
-                    $savedText = __('goals.what_if_result_months', ['months' => intdiv($days, 30)]);
-                } else {
-                    $savedText = __('goals.what_if_result_days', ['days' => $days]);
-                }
-            @endphp
-            <p class="text-[15px] text-gray-900">{{ $savedText }}</p>
+    @if($whatIf['days_saved'] > 0 || ($whatIf['current_completion'] === null && $whatIf['new_completion'] !== null))
+        <div class="rounded-md border border-primary-200 bg-primary-50 p-4" data-testid="what-if-result">
+            @if($whatIf['days_saved'] > 0)
+                @php
+                    $monthsSaved = (int) \Illuminate\Support\Carbon::parse($whatIf['new_completion'])
+                        ->diffInMonths(\Illuminate\Support\Carbon::parse($whatIf['current_completion']));
+                    $savedText = $monthsSaved > 0
+                        ? __('goals.what_if_result_months', ['months' => $monthsSaved])
+                        : __('goals.what_if_result_days', ['days' => $whatIf['days_saved']]);
+                @endphp
+                <p class="text-[15px] text-gray-900">{{ $savedText }}</p>
+            @endif
             @if($whatIf['new_completion'])
                 <p class="mt-1 text-sm text-gray-500">
                     {{ __('goals.what_if_new_date') }}:
-                    {{ \Illuminate\Support\Carbon::parse($whatIf['new_completion'])->translatedFormat('d M Y') }}
+                    {{ \Illuminate\Support\Carbon::parse($whatIf['new_completion'])->translatedFormat('M Y') }}
                 </p>
             @endif
         </div>

@@ -115,7 +115,14 @@ class GoalsController extends Controller
     {
         abort_unless($goal->user_id === $request->user()->id, 403);
 
-        return response()->json($this->calculationService->buildScenarios($goal));
+        try {
+            return response()->json($this->calculationService->buildScenarios($goal));
+        } catch (GoalForecastUnavailable $e) {
+            return response()->json([
+                'message' => __("goals.forecast_unavailable.{$e->reason}"),
+                'code' => $e->reason,
+            ], 422);
+        }
     }
 
     public function whatIf(Request $request, Goal $goal): JsonResponse

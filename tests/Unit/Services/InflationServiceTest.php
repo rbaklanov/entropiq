@@ -96,6 +96,28 @@ describe('annual rate window', function () {
     });
 });
 
+describe('totalMonthlyIndicesSince', function () {
+    it('returns the total indices from the given month on, oldest first', function () {
+        seedMonthlyTotalCpi([101.0, 100.5, 100.2, 99.8], 2014);
+        seedMonthlyTotalCpi([100.4, 100.6], 2015);
+        CpiValue::create(['period' => Carbon::create(2015, 1, 1), 'category_code' => 'FOOD', 'value' => 105.0, 'source' => 'test']);
+
+        $result = $this->service->totalMonthlyIndicesSince(Carbon::create(2014, 3, 15));
+
+        expect($result['from']->toDateString())->toBe('2014-03-01')
+            ->and($result['to']->toDateString())->toBe('2015-02-01')
+            ->and($result['values'])->toBe([1.002, 0.998, 1.004, 1.006]);
+    });
+
+    it('is empty without published months', function () {
+        $result = $this->service->totalMonthlyIndicesSince(Carbon::create(2015, 1, 1));
+
+        expect($result['from'])->toBeNull()
+            ->and($result['to'])->toBeNull()
+            ->and($result['values'])->toBe([]);
+    });
+});
+
 describe('categoriesBehindTotal', function () {
     beforeEach(function () {
         foreach (['TOTAL' => 'Все товары и услуги', 'FOOD' => 'Продовольственные товары', 'SERVICES' => 'Услуги', 'NON_FOOD' => 'Непродовольственные товары'] as $code => $name) {

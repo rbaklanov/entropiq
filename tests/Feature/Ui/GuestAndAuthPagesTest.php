@@ -125,6 +125,7 @@ describe('goal scenarios for the Free plan', function () {
     });
 
     it('renders real scenarios for a Premium user', function () {
+        seedTotalCpiHistory();
         $user = User::factory()->premium()->onboarded()->create(['phone_verified_at' => now()]);
         $goal = goalFor($user);
 
