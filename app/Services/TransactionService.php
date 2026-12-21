@@ -8,40 +8,41 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 
+/**
+ * @phpstan-type TransactionFilters array{
+ *     type?: string,
+ *     category_id?: int,
+ *     from?: string,
+ *     to?: string,
+ *     search?: string,
+ * }
+ */
 class TransactionService
 {
     private const PER_PAGE = 20;
 
     /**
-     * @param array{
-     *     type?: string,
-     *     category_id?: int,
-     *     from?: string,
-     *     to?: string,
-     *     search?: string,
-     * } $filters
+     * @param  TransactionFilters  $filters
      * @return LengthAwarePaginator<int, Transaction>
      */
     public function getForPeriod(int $userId, array $filters = [], int $perPage = self::PER_PAGE): LengthAwarePaginator
     {
-        return Transaction::where('user_id', $userId)
+        return $this->filtered($userId, $filters)
             ->with('category')
-            ->when($filters['type'] ?? null, fn (Builder $q, string $type) => $q->where('type', $type))
-            ->when($filters['category_id'] ?? null, fn (Builder $q, int $id) => $q->byCategory($id))
-            ->when(
-                ($filters['from'] ?? null) && ($filters['to'] ?? null),
-                fn (Builder $q) => $q->forPeriod(
-                    Carbon::parse($filters['from']),
-                    Carbon::parse($filters['to']),
-                ),
-            )
-            ->when(
-                $filters['search'] ?? null,
-                fn (Builder $q, string $search) => $q->where('comment', 'ilike', "%{$search}%"),
-            )
             ->orderByDesc('date')
             ->orderByDesc('id')
             ->paginate($perPage);
+    }
+
+    /**
+     * Totals of exactly the transactions the list shows with these filters.
+     *
+     * @param  TransactionFilters  $filters
+     * @return array{income: int, expense: int, savings: int, balance: int}
+     */
+    public function getFilteredSummary(int $userId, array $filters = []): array
+    {
+        return $this->summarize($this->filtered($userId, $filters));
     }
 
     /**
@@ -51,8 +52,15 @@ class TransactionService
      */
     public function getSummary(int $userId, Carbon $from, Carbon $to): array
     {
-        $query = Transaction::where('user_id', $userId)->forPeriod($from, $to);
+        return $this->summarize(Transaction::where('user_id', $userId)->forPeriod($from, $to));
+    }
 
+    /**
+     * @param  Builder<Transaction>  $query
+     * @return array{income: int, expense: int, savings: int, balance: int}
+     */
+    private function summarize(Builder $query): array
+    {
         $income = (int) (clone $query)->income()->sum('amount');
         $expense = (int) (clone $query)->consumption()->sum('amount');
         $savings = (int) (clone $query)->savingsTransfer()->sum('amount');
@@ -87,5 +95,27 @@ class TransactionService
                 'count' => (int) $row->getAttribute('count'),
             ])
             ->all();
+    }
+
+    /**
+     * @param  TransactionFilters  $filters
+     * @return Builder<Transaction>
+     */
+    private function filtered(int $userId, array $filters): Builder
+    {
+        return Transaction::where('user_id', $userId)
+            ->when($filters['type'] ?? null, fn (Builder $q, string $type) => $q->where('type', $type))
+            ->when($filters['category_id'] ?? null, fn (Builder $q, int $id) => $q->byCategory($id))
+            ->when(
+                ($filters['from'] ?? null) && ($filters['to'] ?? null),
+                fn (Builder $q) => $q->forPeriod(
+                    Carbon::parse($filters['from']),
+                    Carbon::parse($filters['to']),
+                ),
+            )
+            ->when(
+                $filters['search'] ?? null,
+                fn (Builder $q, string $search) => $q->where('comment', 'ilike', "%{$search}%"),
+            );
     }
 }

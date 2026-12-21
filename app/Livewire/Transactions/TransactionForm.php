@@ -187,6 +187,7 @@ class TransactionForm extends Component
             'categories' => $this->getCategories(),
             'intervals' => RecurringInterval::cases(),
             'isEditing' => $this->transactionId !== null,
+            'canCreateCategory' => app(SubscriptionServiceInterface::class)->canCreateCategory(auth()->user()),
         ]);
     }
 }

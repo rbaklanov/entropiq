@@ -63,12 +63,14 @@
                 {{ __('transactions.category') }}
             </label>
             <x-category-grid :categories="$categories" :selected="$categoryId" />
-            <a href="{{ route('settings.categories.create') }}" class="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
-                </svg>
-                {{ __('categories.add_own') }}
-            </a>
+            @if($canCreateCategory)
+                <a href="{{ route('settings.categories.create') }}" class="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                    </svg>
+                    {{ __('categories.add_own') }}
+                </a>
+            @endif
             @error('categoryId')
                 <p class="mt-1 text-sm text-danger-600">{{ $message }}</p>
             @enderror

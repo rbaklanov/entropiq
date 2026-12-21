@@ -177,12 +177,7 @@ class TransactionsList extends Component
 
         $paginator = $service->getForPeriod($userId, $filters, $this->perPage);
 
-        $dates = $this->getPeriodDates();
-        $summary = $service->getSummary(
-            $userId,
-            Carbon::parse($dates['from']),
-            Carbon::parse($dates['to']),
-        );
+        $summary = $service->getFilteredSummary($userId, $filters);
 
         $categories = Category::forPicker($userId);
 

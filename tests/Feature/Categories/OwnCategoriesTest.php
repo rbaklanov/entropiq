@@ -5,6 +5,7 @@ use App\Enums\RecurringInterval;
 use App\Livewire\Settings\CategoriesList;
 use App\Livewire\Settings\CategoryForm;
 use App\Livewire\Transactions\TransactionForm;
+use App\Livewire\Transactions\TransactionsList;
 use App\Models\Category;
 use App\Models\CpiCategory;
 use App\Models\CpiValue;
@@ -420,5 +421,48 @@ describe('filtering transactions by category', function () {
             ->toBe(collect([$inCafe->id, $inCoffee->id])->sort()->values()->all())
             ->and(Transaction::byCategory($coffee->id)->pluck('id')->all())
             ->toBe([$inCoffee->id]);
+    });
+});
+
+describe('small interface details', function () {
+    it('suggests an income example on the income tab', function () {
+        Livewire::actingAs(categoryOwner())
+            ->test(CategoryForm::class)
+            ->assertSee('Например, Кофе с собой')
+            ->call('setType', 'income')
+            ->assertSee('Например, Кешбэк')
+            ->assertDontSee('Например, Кофе с собой');
+    });
+
+    it('hides the own category link in the transaction form once the limit is reached', function () {
+        $cafe = systemExpense('Кафе и рестораны');
+        $user = categoryOwner();
+        Category::factory()->count(2)->ownedBy($user, $cafe)->create();
+
+        Livewire::actingAs($user)
+            ->test(TransactionForm::class)
+            ->assertSee(route('settings.categories.create'));
+
+        Category::factory()->ownedBy($user, $cafe)->create();
+
+        Livewire::actingAs($user)
+            ->test(TransactionForm::class)
+            ->assertDontSee(route('settings.categories.create'));
+    });
+
+    it('shows totals of the filtered list on the transactions screen', function () {
+        $cafe = systemExpense('Кафе и рестораны');
+        $food = systemExpense('Продукты', '🛒');
+        $user = categoryOwner();
+
+        Transaction::factory()->for($user)->create(['type' => 'expense', 'category_id' => $cafe->id, 'amount' => 123400, 'date' => now()->toDateString()]);
+        Transaction::factory()->for($user)->create(['type' => 'expense', 'category_id' => $food->id, 'amount' => 500000, 'date' => now()->toDateString()]);
+
+        Livewire::actingAs($user)
+            ->test(TransactionsList::class)
+            ->assertSee('6 234')
+            ->set('categoryId', $cafe->id)
+            ->assertSee('1 234')
+            ->assertDontSee('6 234');
     });
 });
