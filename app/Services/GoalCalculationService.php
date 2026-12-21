@@ -2,11 +2,12 @@
 
 namespace App\Services;
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Models\Goal;
 use Illuminate\Support\Carbon;
 
-class GoalCalculationService
+class GoalCalculationService implements GoalCalculationServiceInterface
 {
     private const SCENARIO_OPTIMISTIC_SPREAD = -0.04;
 
@@ -222,22 +223,54 @@ class GoalCalculationService
     }
 
     /**
-     * Estimate current monthly payment based on contribution history.
+     * Average monthly contribution over the contribution history.
      * Falls back to equal division of remaining amount over months left.
      */
     public function estimateCurrentMonthlyPayment(Goal $goal): int
     {
-        $monthsActive = max(1, (int) Carbon::parse($goal->started_at)->diffInMonths(Carbon::now()));
+        $history = $this->monthlyContributionHistory($goal);
 
-        if ($goal->current_amount > 0) {
-            return (int) ceil($goal->current_amount / $monthsActive);
+        if ($history === []) {
+            return $this->requiredMonthlyPayment(
+                $goal->target_amount,
+                $goal->current_amount,
+                $this->getMonthsLeft($goal),
+            );
         }
 
-        return $this->requiredMonthlyPayment(
-            $goal->target_amount,
-            $goal->current_amount,
-            $this->getMonthsLeft($goal),
-        );
+        return (int) ceil(array_sum($history) / count($history));
+    }
+
+    public function monthlyContributionHistory(Goal $goal, int $maxMonths = 12): array
+    {
+        $firstMonth = $goal->started_at->copy()->startOfMonth()->addMonth();
+        $lastMonth = Carbon::today()->startOfMonth()->subMonth();
+
+        if ($firstMonth->gt($lastMonth) || $maxMonths <= 0) {
+            return [];
+        }
+
+        $windowStart = $lastMonth->copy()->subMonths($maxMonths - 1);
+
+        if ($windowStart->gt($firstMonth)) {
+            $firstMonth = $windowStart;
+        }
+
+        $totals = [];
+
+        for ($month = $firstMonth->copy(); $month->lte($lastMonth); $month->addMonth()) {
+            $totals[$month->format('Y-m')] = 0;
+        }
+
+        $contributions = $goal->contributions()
+            ->whereBetween('date', [$firstMonth->toDateString(), $lastMonth->copy()->endOfMonth()->toDateString()])
+            ->get(['amount', 'date']);
+
+        foreach ($contributions as $contribution) {
+            $totals[$contribution->date->format('Y-m')] += $contribution->amount;
+        }
+
+        return array_values($totals);
     }
 
     /**

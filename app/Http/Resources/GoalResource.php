@@ -2,8 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Models\Goal;
-use App\Services\GoalCalculationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -13,7 +13,7 @@ class GoalResource extends JsonResource
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
         $monthsLeft = $calc->getMonthsLeft($this->resource);
 
         return [

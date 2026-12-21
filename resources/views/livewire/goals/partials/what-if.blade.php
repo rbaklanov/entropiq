@@ -23,6 +23,13 @@
         </div>
     </div>
 
+    @if($whatIfForecast?->probabilityByTargetDate !== null)
+        <p class="text-[15px] text-gray-900" data-testid="what-if-probability">
+            {{ __('goals.what_if_probability') }}:
+            <span class="font-serif text-lg font-semibold tabular-nums">{{ (int) round($whatIfForecast->probabilityByTargetDate * 100) }}%</span>
+        </p>
+    @endif
+
     @if($whatIf['days_saved'] > 0)
         <div class="rounded-md border border-primary-200 bg-primary-50 p-4">
             @php
