@@ -81,7 +81,7 @@
             @if($forecast->contributionSource === \App\Dto\GoalForecast::SOURCE_HISTORY)
                 {{ __('goals.forecast_source_history', ['months' => $forecast->contributionMonths]) }}
             @else
-                {{ __('goals.forecast_source_plan', ['amount' => number_format($this->monthlyPayment / 100, 0, '.', ' ').' ₽']) }}
+                {{ __('goals.forecast_source_plan', ['amount' => $rubles($forecast->averageMonthlyContribution)]) }}
             @endif
         </p>
         <p>
