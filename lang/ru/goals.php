@@ -68,7 +68,7 @@ return [
     'forecast_median_later' => 'В половине вариантов позже :date.',
     'forecast_unreachable' => 'При текущем темпе взносов цель не достигается до :date.',
     'forecast_source_history' => 'Взносы взяты из вашей истории за :months мес.',
-    'forecast_source_plan' => 'Истории взносов пока мало, расчёт для взноса по плану: :amount в месяц.',
+    'forecast_source_plan' => 'Истории взносов пока мало, расчёт для взноса по плану с учётом инфляции: :amount в месяц.',
     'forecast_unavailable' => [
         'goal_not_active' => 'Вероятность считается только для активной цели.',
         'inflation_history_missing' => 'Недостаточно истории инфляции для расчёта.',

@@ -49,7 +49,7 @@ class GoalForecastService implements GoalForecastServiceInterface
         $fromHistory = count($history) >= self::MIN_CONTRIBUTION_MONTHS;
         $contributions = $fromHistory
             ? $history
-            : [$this->calculationService->requiredMonthlyPayment($goal->target_amount, $goal->current_amount, $monthsLeft)];
+            : [$this->calculationService->requiredMonthlyPaymentWithInflation($goal->target_amount, $goal->current_amount, $monthsLeft)];
         $horizon = min(self::MAX_HORIZON_MONTHS, max(self::MIN_HORIZON_MONTHS, 3 * $monthsLeft));
 
         $completionMonths = $this->simulate(
