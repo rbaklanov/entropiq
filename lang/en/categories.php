@@ -13,6 +13,7 @@ return [
 
     'name' => 'Name',
     'name_placeholder' => 'For example, Coffee to go',
+    'name_placeholder_income' => 'For example, Cashback',
     'parent' => 'Belongs to',
     'parent_hint' => 'Inflation for this category follows the Rosstat index of the chosen standard category.',
     'icon' => 'Icon',
