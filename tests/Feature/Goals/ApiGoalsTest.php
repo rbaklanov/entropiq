@@ -7,9 +7,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-function authenticatedGoalUser(): array
+function authenticatedGoalUser(bool $premium = false): array
 {
-    $user = User::factory()->create(['phone_verified_at' => now()]);
+    $factory = $premium ? User::factory()->premium() : User::factory();
+    $user = $factory->create(['phone_verified_at' => now()]);
     $token = $user->createToken('test')->plainTextToken;
 
     return [$user, $token];
@@ -304,8 +305,28 @@ describe('POST /api/v1/goals/{id}/contribute', function () {
 });
 
 describe('GET /api/v1/goals/{id}/scenarios', function () {
-    it('returns three scenarios', function () {
+    it('is premium only', function () {
         [$user, $token] = authenticatedGoalUser();
+        $goal = Goal::factory()->for($user)->create(['target_date' => now()->addMonths(12)]);
+
+        $this->withHeaders(goalAuthHeaders($token))
+            ->getJson("/api/v1/goals/{$goal->id}/scenarios")
+            ->assertForbidden()
+            ->assertJsonPath('message', __('subscription.premium_required'))
+            ->assertJsonStructure(['message', 'upgrade_url']);
+    });
+
+    it('forbids other users goal', function () {
+        [, $token] = authenticatedGoalUser(premium: true);
+        $goal = Goal::factory()->for(User::factory())->create();
+
+        $this->withHeaders(goalAuthHeaders($token))
+            ->getJson("/api/v1/goals/{$goal->id}/scenarios")
+            ->assertForbidden();
+    });
+
+    it('returns three scenarios', function () {
+        [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
             'current_amount' => 1000000,
@@ -323,7 +344,7 @@ describe('GET /api/v1/goals/{id}/scenarios', function () {
     });
 
     it('pessimistic payment is highest', function () {
-        [$user, $token] = authenticatedGoalUser();
+        [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
             'current_amount' => 0,
@@ -341,8 +362,18 @@ describe('GET /api/v1/goals/{id}/scenarios', function () {
 });
 
 describe('GET /api/v1/goals/{id}/what-if', function () {
-    it('returns what-if calculation', function () {
+    it('is premium only', function () {
         [$user, $token] = authenticatedGoalUser();
+        $goal = Goal::factory()->for($user)->create(['target_date' => now()->addMonths(12)]);
+
+        $this->withHeaders(goalAuthHeaders($token))
+            ->getJson("/api/v1/goals/{$goal->id}/what-if?additional_monthly=50000")
+            ->assertForbidden()
+            ->assertJsonPath('message', __('subscription.premium_required'));
+    });
+
+    it('returns what-if calculation', function () {
+        [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
             'current_amount' => 1000000,
@@ -363,7 +394,7 @@ describe('GET /api/v1/goals/{id}/what-if', function () {
     });
 
     it('new monthly is higher than current', function () {
-        [$user, $token] = authenticatedGoalUser();
+        [$user, $token] = authenticatedGoalUser(premium: true);
         $goal = Goal::factory()->for($user)->create([
             'target_amount' => 5000000,
             'current_amount' => 1000000,

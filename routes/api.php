@@ -38,8 +38,6 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::apiResource('recurring-rules', RecurringRulesController::class);
         Route::apiResource('goals', GoalsController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
         Route::post('/goals/{goal}/contribute', [GoalsController::class, 'contribute'])->name('goals.contribute');
-        Route::get('/goals/{goal}/scenarios', [GoalsController::class, 'scenarios'])->name('goals.scenarios');
-        Route::get('/goals/{goal}/what-if', [GoalsController::class, 'whatIf'])->name('goals.whatIf');
         Route::apiResource('categories', CategoriesController::class)->only(['index', 'store', 'update', 'destroy']);
 
         Route::get('/analytics/summary', [AnalyticsController::class, 'summary'])->name('analytics.summary');
@@ -49,12 +47,13 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/analytics/trends', [AnalyticsController::class, 'trends'])->name('analytics.trends');
 
         Route::get('/advice', [AiAdviceController::class, 'index'])->name('advice.index');
-        Route::get('/advice/{advice}', [AiAdviceController::class, 'show'])->name('advice.show');
-        Route::post('/advice/{advice}/rate', [AiAdviceController::class, 'rate'])->name('advice.rate');
+        Route::get('/advice/{advice}', [AiAdviceController::class, 'show'])->whereNumber('advice')->name('advice.show');
+        Route::post('/advice/{advice}/rate', [AiAdviceController::class, 'rate'])->whereNumber('advice')->name('advice.rate');
 
         Route::middleware('subscription')->group(function () {
-            Route::get('/analytics/export', fn () => null)->name('analytics.export');
-            Route::get('/advice/scenarios', fn () => null)->name('advice.scenarios');
+            Route::get('/goals/{goal}/scenarios', [GoalsController::class, 'scenarios'])->name('goals.scenarios');
+            Route::get('/goals/{goal}/what-if', [GoalsController::class, 'whatIf'])->name('goals.whatIf');
+            Route::get('/goals/{goal}/forecast', [GoalsController::class, 'forecast'])->name('goals.forecast');
         });
     });
 });

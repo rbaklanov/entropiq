@@ -39,6 +39,22 @@ class InflationService implements InflationServiceInterface
         return $this->annualTotalRate($from, $to);
     }
 
+    public function recentTotalMonthlyIndices(int $months): array
+    {
+        $rows = CpiValue::where('category_code', self::TOTAL_CATEGORY_CODE)
+            ->orderByDesc('period')
+            ->limit(max(0, $months))
+            ->get(['period', 'value'])
+            ->reverse()
+            ->values();
+
+        return [
+            'from' => $rows->first()?->period,
+            'to' => $rows->last()?->period,
+            'values' => $rows->map(fn (CpiValue $row) => (float) $row->value / 100.0)->all(),
+        ];
+    }
+
     /**
      * Private on purpose: annualizing a window of a few months turns one seasonal
      * month into an extreme yearly rate, so only the 12-month window is exposed.

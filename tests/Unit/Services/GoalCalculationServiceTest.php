@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Models\Goal;
 use App\Models\User;
 use App\Services\GoalCalculationService;
@@ -178,6 +179,7 @@ describe('buildScenarios', function () {
             'started_at' => now()->subMonths(3),
             'target_date' => now()->addMonths(12),
         ]);
+        $goal->contributions()->create(['amount' => 400000, 'date' => now()->subMonth()->startOfMonth()]);
 
         $result = $this->service->buildScenarios($goal);
 
@@ -289,29 +291,79 @@ describe('getMonthsLeft', function () {
 });
 
 describe('estimateCurrentMonthlyPayment', function () {
-    it('uses contribution history when available', function () {
+    it('averages monthly contributions after the start month', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 1200000,
-            'current_amount' => 300000,
-            'started_at' => now()->subMonths(3),
-            'target_date' => now()->addMonths(9),
+            'current_amount' => 600000,
+            'started_at' => '2026-09-10',
+            'target_date' => '2027-09-10',
         ]);
+        $goal->contributions()->create(['amount' => 300000, 'date' => '2026-09-10']);
+        $goal->contributions()->create(['amount' => 100000, 'date' => '2026-10-05']);
+        $goal->contributions()->create(['amount' => 200000, 'date' => '2026-11-15']);
 
-        $result = $this->service->estimateCurrentMonthlyPayment($goal);
-
-        expect($result)->toBe(100000);
+        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(150000);
     });
 
-    it('falls back to equal division when no savings', function () {
+    it('ignores the initial amount', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 5000000,
+            'current_amount' => 3100000,
+            'started_at' => '2026-09-01',
+            'target_date' => '2027-09-01',
+        ]);
+        $goal->contributions()->create(['amount' => 3000000, 'date' => '2026-09-01']);
+        $goal->contributions()->create(['amount' => 100000, 'date' => '2026-10-20']);
+
+        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(50000);
+    });
+
+    it('falls back to equal division without full months of history', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 1200000,
             'current_amount' => 0,
-            'started_at' => now()->subMonth(),
+            'started_at' => '2026-12-01',
             'target_date' => null,
         ]);
 
-        $result = $this->service->estimateCurrentMonthlyPayment($goal);
-
-        expect($result)->toBe(100000);
+        expect($this->service->estimateCurrentMonthlyPayment($goal))->toBe(100000);
     });
+});
+
+describe('monthlyContributionHistory', function () {
+    it('returns month totals with empty months as zero', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create(['started_at' => '2026-08-15']);
+        $goal->contributions()->create(['amount' => 500000, 'date' => '2026-08-15']);
+        $goal->contributions()->create(['amount' => 10000, 'date' => '2026-09-01']);
+        $goal->contributions()->create(['amount' => 20000, 'date' => '2026-09-30']);
+        $goal->contributions()->create(['amount' => 30000, 'date' => '2026-11-30']);
+        $goal->contributions()->create(['amount' => 40000, 'date' => '2026-12-05']);
+
+        expect($this->service->monthlyContributionHistory($goal))->toBe([30000, 0, 30000]);
+    });
+
+    it('keeps only the latest months', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create(['started_at' => '2024-01-01']);
+        $goal->contributions()->create(['amount' => 70000, 'date' => '2026-11-03']);
+        $goal->contributions()->create(['amount' => 90000, 'date' => '2026-06-03']);
+
+        expect($this->service->monthlyContributionHistory($goal, 3))->toBe([0, 0, 70000])
+            ->and($this->service->monthlyContributionHistory($goal))->toHaveCount(12);
+    });
+
+    it('is empty for a goal started this or last month', function (string $startedAt) {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create(['started_at' => $startedAt]);
+
+        expect($this->service->monthlyContributionHistory($goal))->toBe([]);
+    })->with(['2026-12-01', '2026-11-30']);
+});
+
+it('is bound to its interface', function () {
+    expect(app(GoalCalculationServiceInterface::class))->toBeInstanceOf(GoalCalculationService::class);
 });

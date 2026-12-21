@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\DeleteTransaction;
 use App\Contracts\AnalyticsServiceInterface;
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\TransactionType;
@@ -12,7 +13,6 @@ use App\Models\Category;
 use App\Models\Goal;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Services\GoalCalculationService;
 use App\Services\TransactionService;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -46,7 +46,7 @@ class Dashboard extends Component
     {
         $service = app(TransactionService::class);
         $inflation = app(InflationServiceInterface::class);
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
         $user = auth()->user();
         $userId = $user->id;
         $subscriptionService = app(SubscriptionServiceInterface::class);
