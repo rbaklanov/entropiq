@@ -161,6 +161,25 @@ describe('forecast', function () {
         'three months' => [3, GoalForecast::SOURCE_HISTORY],
     ]);
 
+    it('keeps a long plan near even odds when older inflation was higher', function () {
+        $older = array_map(fn (int $i) => round(100.9 + 0.5 * sin($i * 1.7) + 0.3 * cos($i * 0.37), 2), range(0, 34));
+        $recent = array_map(fn (int $i) => round(100.5 + 0.4 * sin($i * 2.3) + 0.2 * cos($i * 0.9), 2), range(0, 11));
+        seedForecastCpi([...$older, ...$recent]);
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 100000000,
+            'current_amount' => 4500000,
+            'started_at' => '2026-12-01',
+            'target_date' => '2030-09-21',
+        ]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->contributionSource)->toBe(GoalForecast::SOURCE_PLAN)
+            ->and($forecast->probabilityByTargetDate)->toBeGreaterThan(0.3)
+            ->and($forecast->probabilityByTargetDate)->toBeLessThan(0.7)
+            ->and($forecast->completionP10)->not->toEqual($forecast->completionP90);
+    });
+
     it('gives a new goal on the inflation-adjusted plan a real chance', function () {
         seedVaryingForecastCpi();
         $goal = Goal::factory()->for($this->user)->create([
