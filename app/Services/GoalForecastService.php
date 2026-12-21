@@ -27,6 +27,8 @@ class GoalForecastService implements GoalForecastServiceInterface
 
     private const MIN_CONTRIBUTION_MONTHS = 3;
 
+    private const INFLATION_BLOCK_MONTHS = 12;
+
     public function __construct(
         private readonly InflationServiceInterface $inflationService,
         private readonly GoalCalculationServiceInterface $calculationService,
@@ -54,7 +56,7 @@ class GoalForecastService implements GoalForecastServiceInterface
 
         $completionMonths = $this->simulate(
             remaining: $goal->remainingAmount(),
-            inflationIndices: $inflation['values'],
+            inflationIndices: $this->centeredIndices($inflation['values'], $this->calculationService->getCurrentAnnualInflation()),
             contributions: $contributions,
             additionalMonthly: $additionalMonthly,
             horizon: $horizon,
@@ -115,12 +117,16 @@ class GoalForecastService implements GoalForecastServiceInterface
 
         for ($simulation = 0; $simulation < self::SIMULATIONS; $simulation++) {
             $randomizer = new Randomizer(new Mt19937($seed + $simulation));
-            $inflationPosition = $randomizer->getInt(0, $inflationCount - 1);
+            $inflationPosition = 0;
             $need = (float) $remaining;
             $saved = 0;
             $month = null;
 
             for ($current = 1; $current <= $horizon; $current++) {
+                if (($current - 1) % self::INFLATION_BLOCK_MONTHS === 0) {
+                    $inflationPosition = $randomizer->getInt(0, $inflationCount - 1);
+                }
+
                 $need *= $inflationIndices[$inflationPosition];
                 $inflationPosition = ($inflationPosition + 1) % $inflationCount;
 
@@ -186,6 +192,23 @@ class GoalForecastService implements GoalForecastServiceInterface
         }
 
         return $goal->target_date->copy()->startOfDay()->gt(Carbon::today());
+    }
+
+    /**
+     * Rescales the history so its average annual rate equals the current one.
+     *
+     * The required contribution with inflation is planned on the current annual rate, so the
+     * simulation keeps that level and takes only the spread from the history.
+     *
+     * @param  list<float>  $indices
+     * @return list<float>
+     */
+    private function centeredIndices(array $indices, float $annualInflation): array
+    {
+        $historyMonthlyLog = array_sum(array_map(log(...), $indices)) / count($indices);
+        $factor = exp(log(1 + $annualInflation) / 12 - $historyMonthlyLog);
+
+        return array_map(fn (float $index): float => $index * $factor, $indices);
     }
 
     private function seed(Goal $goal): int
