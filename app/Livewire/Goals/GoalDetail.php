@@ -2,13 +2,17 @@
 
 namespace App\Livewire\Goals;
 
+use App\Contracts\GoalCalculationServiceInterface;
+use App\Contracts\GoalForecastServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
+use App\Dto\GoalForecast;
 use App\Enums\GoalStatus;
 use App\Enums\TransactionType;
+use App\Exceptions\GoalForecastUnavailable;
 use App\Models\Category;
 use App\Models\Goal;
 use App\Models\Transaction;
-use App\Services\GoalCalculationService;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -40,7 +44,7 @@ class GoalDetail extends Component
 
     public function getMonthlyPaymentProperty(): int
     {
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
 
         return $calc->requiredMonthlyPayment(
             $this->goal->target_amount,
@@ -51,7 +55,7 @@ class GoalDetail extends Component
 
     public function getMonthlyPaymentInflationProperty(): int
     {
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
 
         return $calc->requiredMonthlyPaymentWithInflation(
             $this->goal->target_amount,
@@ -154,12 +158,14 @@ class GoalDetail extends Component
 
     public function render(): View
     {
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
         $monthsLeft = $calc->getMonthsLeft($this->goal);
         $subscriptionService = app(SubscriptionServiceInterface::class);
         $premiumLocked = ! $subscriptionService->isPremium(auth()->user());
         $scenarios = $premiumLocked ? [] : $calc->buildScenarios($this->goal);
         $whatIf = $premiumLocked ? [] : $calc->whatIf($this->goal, $this->whatIfAmount);
+        $forecast = $premiumLocked ? null : $this->forecast();
+        $whatIfForecast = $forecast === null ? null : $this->forecast($this->whatIfAmount);
         $contributions = $this->goal->contributions()
             ->orderByDesc('date')
             ->orderByDesc('id')
@@ -176,10 +182,24 @@ class GoalDetail extends Component
             'contributions' => $contributions,
             'paceStatus' => $paceStatus,
             'premiumLocked' => $premiumLocked,
+            'forecast' => $forecast,
+            'whatIfForecast' => $whatIfForecast,
+            'forecastHorizonEnd' => $forecast === null
+                ? null
+                : Carbon::today()->startOfMonth()->addMonths($forecast->horizonMonths),
         ]);
     }
 
-    private function calculatePaceStatus(GoalCalculationService $calc): string
+    private function forecast(int $additionalMonthly = 0): ?GoalForecast
+    {
+        try {
+            return app(GoalForecastServiceInterface::class)->forecast($this->goal, $additionalMonthly);
+        } catch (GoalForecastUnavailable) {
+            return null;
+        }
+    }
+
+    private function calculatePaceStatus(GoalCalculationServiceInterface $calc): string
     {
         if ($this->goal->isAchieved()) {
             return 'achieved';

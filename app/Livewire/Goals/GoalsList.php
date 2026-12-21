@@ -2,10 +2,10 @@
 
 namespace App\Livewire\Goals;
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
 use App\Models\Goal;
-use App\Services\GoalCalculationService;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
@@ -35,7 +35,7 @@ class GoalsList extends Component
 
     public function render(): View
     {
-        $calc = app(GoalCalculationService::class);
+        $calc = app(GoalCalculationServiceInterface::class);
 
         $query = Goal::where('user_id', auth()->id())
             ->orderByDesc('created_at');

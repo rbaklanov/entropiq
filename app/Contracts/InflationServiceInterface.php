@@ -26,6 +26,18 @@ interface InflationServiceInterface
      */
     public function getCategoryRates(array $categoryIds): array;
 
+    /**
+     * Latest published monthly indices of «All goods and services» as ratios
+     * (1.0084 is a 0.84% rise), oldest first, at most the given number of months.
+     *
+     * @return array{
+     *     from: ?Carbon,
+     *     to: ?Carbon,
+     *     values: list<float>,
+     * }
+     */
+    public function recentTotalMonthlyIndices(int $months): array;
+
     public function calculateRealValue(int $nominalAmount, Carbon $fromDate, Carbon $toDate): int;
 
     public function latestPublishedPeriod(): ?Carbon;

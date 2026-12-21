@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Contracts\GoalCalculationServiceInterface;
+use App\Contracts\GoalForecastServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
+use App\Exceptions\GoalForecastUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ContributeRequest;
+use App\Http\Requests\GoalForecastRequest;
 use App\Http\Requests\StoreGoalRequest;
 use App\Http\Requests\UpdateGoalRequest;
 use App\Http\Resources\GoalContributionResource;
 use App\Http\Resources\GoalResource;
 use App\Models\Goal;
-use App\Services\GoalCalculationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -19,8 +22,9 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 class GoalsController extends Controller
 {
     public function __construct(
-        private readonly GoalCalculationService $calculationService,
+        private readonly GoalCalculationServiceInterface $calculationService,
         private readonly SubscriptionServiceInterface $subscriptionService,
+        private readonly GoalForecastServiceInterface $forecastService,
     ) {}
 
     public function index(Request $request): AnonymousResourceCollection
@@ -121,5 +125,23 @@ class GoalsController extends Controller
         $additional = (int) $request->input('additional_monthly', 0);
 
         return response()->json($this->calculationService->whatIf($goal, $additional));
+    }
+
+    public function forecast(GoalForecastRequest $request, Goal $goal): JsonResponse
+    {
+        abort_unless($goal->user_id === $request->user()->id, 403);
+
+        $additional = (int) $request->validated('additional_monthly', 0);
+
+        try {
+            $forecast = $this->forecastService->forecast($goal, $additional);
+        } catch (GoalForecastUnavailable $e) {
+            return response()->json([
+                'message' => __("goals.forecast_unavailable.{$e->reason}"),
+                'code' => $e->reason,
+            ], 422);
+        }
+
+        return response()->json(['data' => $forecast->toArray()], 200, [], JSON_PRESERVE_ZERO_FRACTION);
     }
 }

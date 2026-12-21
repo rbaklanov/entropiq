@@ -150,6 +150,17 @@
         @endif
     @endif
 
+    {{-- Probability of reaching the goal --}}
+    @if(!$goal->isAchieved())
+        @if($premiumLocked)
+            <x-premium-lock :message="__('goals.forecast_title')">
+                @include('livewire.goals.partials.forecast-placeholder')
+            </x-premium-lock>
+        @elseif($forecast)
+            @include('livewire.goals.partials.forecast', ['forecast' => $forecast, 'forecastHorizonEnd' => $forecastHorizonEnd])
+        @endif
+    @endif
+
     {{-- Scenarios --}}
     @if(!$goal->isAchieved())
         @if($premiumLocked)
@@ -168,7 +179,7 @@
                 @include('livewire.goals.partials.what-if-placeholder')
             </x-premium-lock>
         @else
-            @include('livewire.goals.partials.what-if', ['whatIfAmount' => $whatIfAmount, 'whatIf' => $whatIf])
+            @include('livewire.goals.partials.what-if', ['whatIfAmount' => $whatIfAmount, 'whatIf' => $whatIf, 'whatIfForecast' => $whatIfForecast])
         @endif
     @endif
 

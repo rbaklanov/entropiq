@@ -2,10 +2,10 @@
 
 namespace App\Livewire\Goals;
 
+use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
 use App\Enums\GoalType;
-use App\Services\GoalCalculationService;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -152,7 +152,7 @@ class GoalForm extends Component
             return 0;
         }
 
-        $calculator = app(GoalCalculationService::class);
+        $calculator = app(GoalCalculationServiceInterface::class);
 
         $months = 12;
         if ($this->targetDate !== '') {

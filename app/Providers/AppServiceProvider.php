@@ -9,6 +9,7 @@ use App\Contracts\CategoryServiceInterface;
 use App\Contracts\CpiProviderInterface;
 use App\Contracts\ExportServiceInterface;
 use App\Contracts\GoalCalculationServiceInterface;
+use App\Contracts\GoalForecastServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Contracts\LlmServiceInterface;
 use App\Contracts\PaymentGatewayInterface;
@@ -33,6 +34,7 @@ use App\Services\ExportService;
 use App\Services\FakeLlmService;
 use App\Services\GigaChatService;
 use App\Services\GoalCalculationService;
+use App\Services\GoalForecastService;
 use App\Services\InflationService;
 use App\Services\LogSmsService;
 use App\Services\Payments\FakePaymentGateway;
@@ -54,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
     public array $bindings = [
         InflationServiceInterface::class => InflationService::class,
         GoalCalculationServiceInterface::class => GoalCalculationService::class,
+        GoalForecastServiceInterface::class => GoalForecastService::class,
         AiAdviceServiceInterface::class => AiAdviceService::class,
         SubscriptionServiceInterface::class => SubscriptionService::class,
         ExportServiceInterface::class => ExportService::class,
