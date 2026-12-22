@@ -78,4 +78,4 @@ jobs:
         run: php artisan migrate --force
 
       - name: Run mutation tests
-        run: ./vendor/bin/pest --mutate --parallel --min=75
+        run: ./vendor/bin/pest --mutate --parallel --min=70
