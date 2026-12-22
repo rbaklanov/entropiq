@@ -1,0 +1,81 @@
+name: Mutation Tests
+
+on:
+  pull_request:
+    branches: [stage, main]
+    paths:
+      - 'app/Services/GoalCalculationService.php'
+      - 'app/Services/GoalForecastService.php'
+      - 'app/Services/InflationPathService.php'
+      - 'app/Services/InflationService.php'
+      - 'tests/Unit/Services/**'
+      - 'tests/Feature/Goals/**'
+      - '.github/workflows/mutation.yml'
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+jobs:
+  mutate:
+    name: Mutation (calculations)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      pgsql:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: entropiq_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: entropiq_test
+      DB_USERNAME: test
+      DB_PASSWORD: test
+      REDIS_HOST: 127.0.0.1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, redis, zip, gd, intl, bcmath, mbstring
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run migrations
+        run: php artisan migrate --force
+
+      - name: Run mutation tests
+        run: ./vendor/bin/pest --mutate --parallel --min=70

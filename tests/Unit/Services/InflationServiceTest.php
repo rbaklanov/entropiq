@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
+mutates(InflationService::class);
+
 beforeEach(function () {
     $this->service = app(InflationService::class);
     $this->user = User::factory()->create();
