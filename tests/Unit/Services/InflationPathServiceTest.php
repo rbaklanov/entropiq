@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Cache;
 
 uses(RefreshDatabase::class);
 
+mutates(InflationPathService::class);
+
 beforeEach(function () {
     Carbon::setTestNow('2026-12-21 10:00:00');
 });
