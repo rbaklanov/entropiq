@@ -1,4 +1,4 @@
-FROM php:8.4.29-fpm-alpine
+FROM php:8.4.29-fpm-alpine AS base
 
 RUN apk add --no-cache \
     postgresql-dev \
@@ -44,15 +44,30 @@ RUN ln -sf /etc/supervisor/conf.d/supervisord.conf /etc/supervisord.conf
 
 WORKDIR /var/www/html
 
+# PHP dependencies. Only the manifests are copied, so this layer is rebuilt
+# only when composer.json or composer.lock change.
+FROM base AS vendor
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-autoloader
+
+# Frontend assets. Tailwind also scans Blade views inside vendor (Flux,
+# pagination), so vendor comes from the stage above. Node stays out of the
+# final image.
+FROM node:22-alpine AS frontend
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+COPY --from=vendor /var/www/html/vendor ./vendor
+RUN npm run build
+
+FROM base AS app
+
+COPY --from=vendor /var/www/html/vendor ./vendor
 COPY . /var/www/html
+RUN composer dump-autoload --optimize --no-dev
 
-RUN composer install --no-dev --optimize-autoloader --no-interaction
-
-RUN apk add --no-cache nodejs npm \
-    && npm ci \
-    && npm run build \
-    && apk del nodejs npm \
-    && rm -rf node_modules
+COPY --from=frontend /app/public/build ./public/build
 
 RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
