@@ -12,6 +12,8 @@ use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
+mutates(GoalCalculationService::class);
+
 beforeEach(function () {
     $this->service = app(GoalCalculationService::class);
     $this->user = User::factory()->create();

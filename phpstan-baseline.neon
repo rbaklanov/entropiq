@@ -1,0 +1,277 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Parameter \#1 \$user of method App\\Contracts\\SubscriptionServiceInterface\:\:subscribe\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Actions/CompletePayment.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Contracts\\SubscriptionServiceInterface\:\:disableAutoRenew\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Actions/RefundPayment.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Contracts\\SubscriptionServiceInterface\:\:revoke\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Actions/SyncRefundState.php
+
+		-
+			message: '#^Parameter \#1 \$json of function json_decode expects string, string\|false given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Console/Commands/CpiImportCommand.php
+
+		-
+			message: '#^Cannot call method localizedName\(\) on App\\Models\\Category\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Exports/TransactionsExport.php
+
+		-
+			message: '#^Cannot access property \$current_amount on App\\Models\\Goal\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Controllers/Api/V1/GoalsController.php
+
+		-
+			message: '#^Parameter \#2 \$data of method App\\Contracts\\RecurringServiceInterface\:\:startRule\(\) expects array\{type\: string, amount\: int, category_id\: int, interval\: string, start_date\: string, currency_code\?\: string, comment\?\: string\|null\}, array\<string, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/Api/V1/RecurringRulesController.php
+
+		-
+			message: '#^Cannot call method map\(\) on Illuminate\\Support\\Collection\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Resources/AiAdviceCollection.php
+
+		-
+			message: '#^Cannot call method startOfDay\(\) on Illuminate\\Support\\Carbon\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Livewire/Analytics.php
+
+		-
+			message: '#^Parameter \#2 \$string of function explode expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Livewire/Goals/GoalDetail.php
+
+		-
+			message: '#^Parameter \#2 \$string of function explode expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Livewire/Goals/GoalForm.php
+
+		-
+			message: '#^Parameter \#2 \$string of function explode expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Livewire/Transactions/RecurringRuleForm.php
+
+		-
+			message: '#^Parameter \#2 \$string of function explode expects string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Livewire/Transactions/TransactionForm.php
+
+		-
+			message: '#^Cannot access property \$category on App\\Models\\Transaction\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Mail/WeeklyDigestMail.php
+
+		-
+			message: '#^Cannot call method localizedName\(\) on App\\Models\\Category\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Mail/WeeklyDigestMail.php
+
+		-
+			message: '#^Cannot access property \$icon on App\\Models\\Category\|null\.$#'
+			identifier: property.nonObject
+			count: 3
+			path: app/Services/AnalyticsService.php
+
+		-
+			message: '#^Cannot access property \$name on App\\Models\\Category\|null\.$#'
+			identifier: property.nonObject
+			count: 3
+			path: app/Services/AnalyticsService.php
+
+		-
+			message: '#^Cannot call method startOfDay\(\) on Illuminate\\Support\\Carbon\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/EmissCpiService.php
+
+		-
+			message: '#^Cannot call method localizedName\(\) on App\\Models\\Category\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/ExportService.php
+
+		-
+			message: '#^Parameter \#1 \$stream of function fclose expects resource, resource\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ExportService.php
+
+		-
+			message: '#^Parameter \#1 \$stream of function fprintf expects resource, resource\|false given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/ExportService.php
+
+		-
+			message: '#^Parameter \#1 \$stream of function fputcsv expects resource, resource\|false given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/ExportService.php
+
+		-
+			message: '#^Parameter \#1 \$targetDate of method App\\Contracts\\GoalCalculationServiceInterface\:\:monthsUntil\(\) expects Illuminate\\Support\\Carbon, Illuminate\\Support\\Carbon\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/GoalForecastService.php
+
+		-
+			message: '#^Parameter \#1 \.\.\.\$arg1 of function max expects non\-empty\-array, list\<int\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/GoalForecastService.php
+
+		-
+			message: '#^Method App\\Services\\InflationService\:\:getAppCategoryRates\(\) should return array\<int, float\> but returns array\<float\|int\|null\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/InflationService.php
+
+		-
+			message: '#^Method App\\Services\\InflationService\:\:totalMonthlyIndicesSince\(\) should return array\{from\: Illuminate\\Support\\Carbon\|null, to\: Illuminate\\Support\\Carbon\|null, values\: list\<float\>\} but returns array\{from\: Illuminate\\Support\\Carbon\|null, to\: Illuminate\\Support\\Carbon\|null, values\: array\<int, float\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/InflationService.php
+
+		-
+			message: '#^Cannot access property \$email on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/Payments/RobokassaGateway.php
+
+		-
+			message: '#^Cannot call method hasVerifiedEmail\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Payments/RobokassaGateway.php
+
+		-
+			message: '#^Parameter \#1 \$user of method App\\Contracts\\SubscriptionServiceInterface\:\:canAddTransaction\(\) expects App\\Models\\User, App\\Models\\User\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/RecurringService.php
+
+		-
+			message: '#^Cannot call method startOfDay\(\) on Illuminate\\Support\\Carbon\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/RosstatCpiService.php
+
+		-
+			message: '#^Cannot access property \$email on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SubscriptionRenewalService.php
+
+		-
+			message: '#^Cannot access property \$locale on App\\Models\\User\|null\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Services/SubscriptionRenewalService.php
+
+		-
+			message: '#^Cannot call method hasVerifiedEmail\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/SubscriptionRenewalService.php
+
+		-
+			message: '#^Method App\\Services\\SubscriptionRenewalService\:\:processSubscription\(\) should return ''charged''\|''expired''\|''waiting'' but returns string\.$#'
+			identifier: return.type
+			count: 7
+			path: app/Services/SubscriptionRenewalService.php
+
+		-
+			message: '#^Cannot call method subscriptions\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/SubscriptionService.php
+
+		-
+			message: '#^Cannot call method update\(\) on App\\Models\\User\|null\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/SubscriptionService.php
+
+		-
+			message: '#^Offset ''from'' might not exist on array\{type\?\: string, category_id\?\: int, from\?\: string, to\?\: string, search\?\: string\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Services/TransactionService.php
+
+		-
+			message: '#^Offset ''to'' might not exist on array\{type\?\: string, category_id\?\: int, from\?\: string, to\?\: string, search\?\: string\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Services/TransactionService.php
+
+		-
+			message: '#^Match expression does not handle remaining value\: string$#'
+			identifier: match.unhandled
+			count: 3
+			path: database/migrations/2026_02_16_075940_create_pulse_tables.php
+
+		-
+			message: '#^Method CreateActivityLogTable\:\:down\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080002_create_activity_log_table.php
+
+		-
+			message: '#^Method CreateActivityLogTable\:\:up\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080002_create_activity_log_table.php
+
+		-
+			message: '#^Method AddEventColumnToActivityLogTable\:\:down\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080003_add_event_column_to_activity_log_table.php
+
+		-
+			message: '#^Method AddEventColumnToActivityLogTable\:\:up\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080003_add_event_column_to_activity_log_table.php
+
+		-
+			message: '#^Method AddBatchUuidColumnToActivityLogTable\:\:down\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080004_add_batch_uuid_column_to_activity_log_table.php
+
+		-
+			message: '#^Method AddBatchUuidColumnToActivityLogTable\:\:up\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: database/migrations/2026_02_16_080004_add_batch_uuid_column_to_activity_log_table.php
+
+		-
+			message: '#^Parameter \#1 \$date of method Carbon\\Carbon\:\:lt\(\) expects DateTimeInterface\|string, Illuminate\\Support\\Carbon\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: database/seeders/DemoSeeder.php

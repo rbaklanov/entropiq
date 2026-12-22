@@ -8,10 +8,13 @@ use App\Models\CpiValue;
 use App\Models\Goal;
 use App\Models\User;
 use App\Services\GoalCalculationService;
+use App\Services\GoalForecastService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
+
+mutates(GoalForecastService::class);
 
 beforeEach(function () {
     Carbon::setTestNow('2026-12-21 10:00:00');
