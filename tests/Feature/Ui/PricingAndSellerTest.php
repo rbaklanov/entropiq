@@ -3,7 +3,10 @@
 use App\Enums\SubscriptionPlan;
 use App\Livewire\Settings\SubscriptionPage;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
 
 describe('plan prices', function () {
     it('keeps prices in kopecks on the enum', function () {

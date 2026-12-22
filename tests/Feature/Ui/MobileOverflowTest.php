@@ -1,5 +1,9 @@
 <?php
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
 describe('mobile horizontal overflow guards', function () {
     it('keeps the landing calculator grid to one shrinkable column on mobile', function () {
         $this->get(route('landing'))
