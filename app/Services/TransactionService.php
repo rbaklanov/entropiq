@@ -107,10 +107,10 @@ class TransactionService
             ->when($filters['type'] ?? null, fn (Builder $q, string $type) => $q->where('type', $type))
             ->when($filters['category_id'] ?? null, fn (Builder $q, int $id) => $q->byCategory($id))
             ->when(
-                ($filters['from'] ?? null) && ($filters['to'] ?? null),
+                isset($filters['from'], $filters['to']) && $filters['from'] !== '' && $filters['to'] !== '',
                 fn (Builder $q) => $q->forPeriod(
-                    Carbon::parse($filters['from']),
-                    Carbon::parse($filters['to']),
+                    Carbon::parse($filters['from'] ?? ''),
+                    Carbon::parse($filters['to'] ?? ''),
                 ),
             )
             ->when(

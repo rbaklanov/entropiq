@@ -23,20 +23,20 @@ class CategoriesController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         return CategoryResource::collection(
-            Category::forPicker($request->user()->id, $request->string('type')->toString() ?: null),
+            Category::forPicker($this->currentUser($request)->id, $request->string('type')->toString() ?: null),
         );
     }
 
     public function store(StoreCategoryRequest $request): JsonResponse
     {
-        if (! $this->subscriptionService->canCreateCategory($request->user())) {
+        if (! $this->subscriptionService->canCreateCategory($this->currentUser($request))) {
             return response()->json([
                 'message' => __('categories.limit_reached'),
                 'upgrade_url' => route('settings.subscription'),
             ], 403);
         }
 
-        $category = $this->categoryService->create($request->user(), $this->payload($request));
+        $category = $this->categoryService->create($this->currentUser($request), $this->payload($request));
 
         return (new CategoryResource($category))->response()->setStatusCode(201);
     }
@@ -70,6 +70,6 @@ class CategoriesController extends Controller
 
     private function ensureOwn(Request $request, Category $category): void
     {
-        abort_if($category->is_system || $category->user_id !== $request->user()->id, 403);
+        abort_if($category->is_system || $category->user_id !== $this->currentUser($request)->id, 403);
     }
 }

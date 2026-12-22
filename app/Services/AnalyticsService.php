@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use LogicException;
 
 readonly class AnalyticsService implements AnalyticsServiceInterface
 {
@@ -36,7 +37,7 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
         $categories = Category::whereIn('id', $categoryIds)->get()->keyBy('id');
 
         return $rows->map(function (Transaction $row) use ($categories, $totalExpense) {
-            $category = $categories->get($row->category_id);
+            $category = $this->category($categories, (int) $row->category_id);
             $total = (int) $row->getAttribute('total');
 
             return [
@@ -131,7 +132,7 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
         $categoryRates = $this->inflationService->getCategoryRates($categoryIds);
 
         $breakdown = $expenses->map(function (Transaction $expense) use ($categories, $categoryRates, $totalExpense, $officialRate) {
-            $category = $categories->get($expense->category_id);
+            $category = $this->category($categories, (int) $expense->category_id);
             $share = (float) $expense->getAttribute('total') / $totalExpense;
 
             $categoryCpi = $categoryRates[$expense->category_id] ?? $officialRate;
@@ -175,7 +176,7 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
         foreach ($allCategoryIds as $categoryId) {
             $currentTotal = (int) ($currentExpenses->get($categoryId) ?? 0);
             $previousTotal = (int) ($previousExpenses->get($categoryId) ?? 0);
-            $category = $categories->get($categoryId);
+            $category = $this->category($categories, (int) $categoryId);
 
             $changePercent = null;
             $direction = 'stable';
@@ -235,5 +236,22 @@ readonly class AnalyticsService implements AnalyticsServiceInterface
             ->selectRaw('category_id, SUM(amount) as total')
             ->groupBy('category_id')
             ->pluck('total', 'category_id');
+    }
+
+    /**
+     * Transactions reference categories through a foreign key and categories are never soft deleted,
+     * so a missing one means the lookup query is wrong.
+     *
+     * @param  Collection<int, Category>  $categories
+     */
+    private function category(Collection $categories, int $categoryId): Category
+    {
+        $category = $categories->get($categoryId);
+
+        if ($category === null) {
+            throw new LogicException("Category #{$categoryId} is missing from the analytics lookup.");
+        }
+
+        return $category;
     }
 }

@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property ?int $refund_requested_amount
  * @property ?SubscriptionPlan $plan
  * @property bool $is_recurring
+ * @property-read User $user
  */
 class Payment extends Model
 {
@@ -65,7 +66,7 @@ class Payment extends Model
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     /** @return BelongsTo<Subscription, $this> */

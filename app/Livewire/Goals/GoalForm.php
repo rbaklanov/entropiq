@@ -6,6 +6,7 @@ use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
 use App\Enums\GoalType;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -15,6 +16,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class GoalForm extends Component
 {
+    use InteractsWithCurrentUser;
+
     private const TOTAL_STEPS = 4;
 
     public int $step = 1;
@@ -80,7 +83,7 @@ class GoalForm extends Component
     private function parseKopecks(string $value): int
     {
         $normalized = str_replace(',', '.', $value);
-        $normalized = preg_replace('/[^\d.]/', '', $normalized);
+        $normalized = (string) preg_replace('/[^\d.]/', '', $normalized);
 
         $parts = explode('.', $normalized, 2);
         $integer = ltrim($parts[0], '0') ?: '';
@@ -97,7 +100,7 @@ class GoalForm extends Component
     private function formatDisplay(string $value): string
     {
         $normalized = str_replace(',', '.', $value);
-        $normalized = preg_replace('/[^\d.]/', '', $normalized);
+        $normalized = (string) preg_replace('/[^\d.]/', '', $normalized);
 
         $parts = explode('.', $normalized, 2);
         $integer = ltrim($parts[0], '0') ?: '';
@@ -118,14 +121,14 @@ class GoalForm extends Component
 
         $subscriptionService = app(SubscriptionServiceInterface::class);
 
-        if (! $subscriptionService->canCreateGoal(auth()->user())) {
+        if (! $subscriptionService->canCreateGoal($this->currentUser())) {
             session()->flash('error', __('goals.limit_reached'));
             $this->redirectRoute('goals.index');
 
             return;
         }
 
-        $goal = auth()->user()->goals()->create([
+        $goal = $this->currentUser()->goals()->create([
             'name' => $this->name,
             'type' => $this->type,
             'status' => GoalStatus::Active,

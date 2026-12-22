@@ -20,7 +20,7 @@ class RecurringRulesController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $rules = $request->user()
+        $rules = $this->currentUser($request)
             ->recurringRules()
             ->with('category')
             ->orderByDesc('created_at')
@@ -32,8 +32,8 @@ class RecurringRulesController extends Controller
     public function store(StoreRecurringRuleRequest $request): RecurringRuleResource
     {
         $rule = $this->recurringService->startRule(
-            $request->user(),
-            $request->validated(),
+            $this->currentUser($request),
+            $request->ruleData(),
         );
 
         $rule->load('category');
@@ -43,7 +43,7 @@ class RecurringRulesController extends Controller
 
     public function show(Request $request, RecurringRule $recurringRule): RecurringRuleResource
     {
-        abort_unless($recurringRule->user_id === $request->user()->id, 403);
+        abort_unless($recurringRule->user_id === $this->currentUser($request)->id, 403);
 
         $recurringRule->load('category');
 
@@ -52,7 +52,7 @@ class RecurringRulesController extends Controller
 
     public function update(UpdateRecurringRuleRequest $request, RecurringRule $recurringRule): RecurringRuleResource
     {
-        abort_unless($recurringRule->user_id === $request->user()->id, 403);
+        abort_unless($recurringRule->user_id === $this->currentUser($request)->id, 403);
 
         $this->recurringService->updateRule($recurringRule, $request->validated());
         $recurringRule->load('category');
@@ -62,7 +62,7 @@ class RecurringRulesController extends Controller
 
     public function destroy(Request $request, RecurringRule $recurringRule): JsonResponse
     {
-        abort_unless($recurringRule->user_id === $request->user()->id, 403);
+        abort_unless($recurringRule->user_id === $this->currentUser($request)->id, 403);
 
         $recurringRule->delete();
 

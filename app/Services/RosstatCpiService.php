@@ -171,7 +171,7 @@ class RosstatCpiService implements CpiProviderInterface
         $year = (int) $parts[2];
 
         return $month >= 1 && $month <= 12 && $year >= 2000
-            ? Carbon::create($year, $month, 1)->startOfDay()
+            ? Carbon::createMidnightDate($year, $month, 1)
             : null;
     }
 
@@ -185,6 +185,6 @@ class RosstatCpiService implements CpiProviderInterface
 
         $month = self::MONTHS[mb_strtolower($parts[1])] ?? null;
 
-        return $month === null ? null : Carbon::create((int) $parts[2], $month, 1)->startOfDay();
+        return $month === null ? null : Carbon::createMidnightDate((int) $parts[2], $month, 1);
     }
 }

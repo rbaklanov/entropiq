@@ -61,7 +61,7 @@ class SubscriptionRenewalService
             ->whereBetween('ends_at', [now(), now()->addDays(self::REMINDER_DAYS)])
             ->with('user')
             ->each(function (Subscription $subscription) use (&$sent): void {
-                if ($subscription->user->hasVerifiedEmail()) {
+                if (! $subscription->user->trashed() && $subscription->user->hasVerifiedEmail()) {
                     Mail::to($subscription->user->email)
                         ->locale($subscription->user->locale->value)
                         ->send(new RenewalReminderMail($subscription));
@@ -77,6 +77,12 @@ class SubscriptionRenewalService
     /** @return 'charged'|'expired'|'waiting' */
     private function processSubscription(Subscription $subscription): string
     {
+        if ($subscription->user->trashed()) {
+            $this->subscriptions->disableAutoRenew($subscription->user);
+
+            return $this->expire($subscription);
+        }
+
         if (! $subscription->auto_renew) {
             return $this->expire($subscription);
         }
@@ -191,6 +197,7 @@ class SubscriptionRenewalService
         }
     }
 
+    /** @return 'expired' */
     private function expire(Subscription $subscription): string
     {
         $this->subscriptions->expire($subscription);

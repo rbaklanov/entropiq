@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Contracts\AnalyticsServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -14,6 +15,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class Analytics extends Component
 {
+    use InteractsWithCurrentUser;
+
     #[Url]
     public string $tab = 'categories';
 
@@ -49,7 +52,7 @@ class Analytics extends Component
                 'to' => $now->copy()->endOfDay(),
             ],
             'all' => [
-                'from' => Carbon::create(2020, 1, 1)->startOfDay(),
+                'from' => Carbon::createMidnightDate(2020, 1, 1),
                 'to' => $now->copy()->endOfDay(),
             ],
             default => [
@@ -68,13 +71,13 @@ class Analytics extends Component
     {
         $analytics = app(AnalyticsServiceInterface::class);
         $subscriptionService = app(SubscriptionServiceInterface::class);
-        $userId = auth()->id();
+        $userId = $this->currentUser()->id;
         $period = $this->resolvePeriod();
         $from = $period['from'];
         $to = $period['to'];
         $locale = app()->getLocale();
 
-        $periodLocked = ! $subscriptionService->canViewPeriod(auth()->user(), $from);
+        $periodLocked = ! $subscriptionService->canViewPeriod($this->currentUser(), $from);
         $exportParams = ['from' => $from->toDateString(), 'to' => $to->toDateString()];
 
         if ($periodLocked) {

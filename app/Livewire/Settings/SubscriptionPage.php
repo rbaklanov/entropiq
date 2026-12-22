@@ -6,6 +6,7 @@ use App\Actions\StartCheckout;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Subscription;
 use App\Services\SubscriptionRenewalService;
 use App\Support\Money;
@@ -17,6 +18,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class SubscriptionPage extends Component
 {
+    use InteractsWithCurrentUser;
+
     public string $selectedPlan = 'monthly';
 
     public bool $autoRenew = false;
@@ -28,7 +31,7 @@ class SubscriptionPage extends Component
 
     public function subscribe(StartCheckout $startCheckout): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         if ($user->isDemo()) {
             session()->flash('error', __('settings.demo_locked'));
@@ -50,7 +53,7 @@ class SubscriptionPage extends Component
 
     public function disableAutoRenew(SubscriptionServiceInterface $subscriptionService): void
     {
-        $subscriptionService->disableAutoRenew(auth()->user());
+        $subscriptionService->disableAutoRenew($this->currentUser());
 
         session()->flash('success', __('payments.auto_renew_disabled'));
         $this->redirectRoute('settings.subscription');
@@ -58,7 +61,7 @@ class SubscriptionPage extends Component
 
     public function render(SubscriptionServiceInterface $subscriptionService): View
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         $activeSubscription = Subscription::where('user_id', $user->id)
             ->where('status', SubscriptionStatus::Active)

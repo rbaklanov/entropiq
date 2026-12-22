@@ -5,6 +5,7 @@ namespace App\Livewire\Goals;
 use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\GoalStatus;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Goal;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -14,6 +15,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class GoalsList extends Component
 {
+    use InteractsWithCurrentUser;
+
     #[Url]
     public string $filter = 'active';
 
@@ -26,7 +29,7 @@ class GoalsList extends Component
     {
         $goal = Goal::find($id);
 
-        if (! $goal || $goal->user_id !== auth()->id()) {
+        if (! $goal || $goal->user_id !== $this->currentUser()->id) {
             return;
         }
 
@@ -37,7 +40,7 @@ class GoalsList extends Component
     {
         $calc = app(GoalCalculationServiceInterface::class);
 
-        $query = Goal::where('user_id', auth()->id())
+        $query = Goal::where('user_id', $this->currentUser()->id)
             ->orderByDesc('created_at');
 
         if ($this->filter === 'active') {
@@ -62,7 +65,7 @@ class GoalsList extends Component
             ];
         });
 
-        $allGoals = Goal::where('user_id', auth()->id())->get();
+        $allGoals = Goal::where('user_id', $this->currentUser()->id)->get();
         $totalTarget = $allGoals->sum('target_amount');
         $totalCurrent = $allGoals->sum('current_amount');
         $overallProgress = $totalTarget > 0
@@ -70,7 +73,7 @@ class GoalsList extends Component
             : 0;
 
         $subscriptionService = app(SubscriptionServiceInterface::class);
-        $canCreateGoal = $subscriptionService->canCreateGoal(auth()->user());
+        $canCreateGoal = $subscriptionService->canCreateGoal($this->currentUser());
 
         return view('livewire.goals.goals-list', [
             'goalData' => $goalData,

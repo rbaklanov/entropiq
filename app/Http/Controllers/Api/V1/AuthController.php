@@ -58,7 +58,7 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $request->user()?->currentAccessToken()?->delete();
+        $this->currentUser($request)->currentAccessToken()->delete();
 
         return response()->json([
             'message' => __('auth.logout'),

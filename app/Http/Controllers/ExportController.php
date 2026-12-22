@@ -14,7 +14,7 @@ class ExportController extends Controller
 
     public function transactions(ExportTransactionsRequest $request): StreamedResponse
     {
-        $user = $request->user();
+        $user = $this->currentUser($request);
         $filters = $request->filters();
 
         return match ($request->exportFormat()) {

@@ -18,7 +18,7 @@ class OnboardingController extends Controller
 
     public function step(Request $request, int $step): View|RedirectResponse
     {
-        if ($request->user()->hasCompletedOnboarding()) {
+        if ($this->currentUser($request)->hasCompletedOnboarding()) {
             return redirect()->route('dashboard');
         }
 
@@ -32,7 +32,7 @@ class OnboardingController extends Controller
 
     public function complete(Request $request): RedirectResponse
     {
-        $this->markCompleted($request->user());
+        $this->markCompleted($this->currentUser($request));
 
         $redirect = $request->input('redirect');
 
@@ -45,7 +45,7 @@ class OnboardingController extends Controller
 
     public function skip(Request $request): RedirectResponse
     {
-        $this->markCompleted($request->user());
+        $this->markCompleted($this->currentUser($request));
 
         return redirect()->route('dashboard');
     }

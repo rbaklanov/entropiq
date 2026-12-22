@@ -23,4 +23,33 @@ class StoreRecurringRuleRequest extends FormRequest
             'comment' => ['nullable', 'string', 'max:255'],
         ];
     }
+
+    /**
+     * @return array{
+     *     type: string,
+     *     amount: int,
+     *     category_id: int,
+     *     interval: string,
+     *     start_date: string,
+     *     currency_code?: string,
+     *     comment: ?string,
+     * }
+     */
+    public function ruleData(): array
+    {
+        $data = [
+            'type' => $this->string('type')->toString(),
+            'amount' => $this->integer('amount'),
+            'category_id' => $this->integer('category_id'),
+            'interval' => $this->string('interval')->toString(),
+            'start_date' => $this->string('start_date')->toString(),
+            'comment' => $this->filled('comment') ? $this->string('comment')->toString() : null,
+        ];
+
+        if ($this->has('currency_code')) {
+            $data['currency_code'] = $this->string('currency_code')->toString();
+        }
+
+        return $data;
+    }
 }
