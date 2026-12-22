@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RecurringInterval;
 use App\Enums\SubscriptionPlan;
 use App\Livewire\Settings\SettingsPage;
 use App\Models\Category;
@@ -62,6 +63,7 @@ describe('recurring transactions of a deleted user', function () {
         RecurringRule::factory()->for($other)->create([
             'category_id' => $this->category->id,
             'type' => 'expense',
+            'interval' => RecurringInterval::Monthly,
             'next_run_at' => now()->subDay(),
         ]);
 

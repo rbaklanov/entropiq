@@ -49,7 +49,11 @@ class RefundPayment
         return min($remaining, intdiv($payment->amount * $unusedDays, $periodDays));
     }
 
-    public function execute(Payment $payment, ?int $amount = null): Payment
+    /**
+     * @param  bool  $disableAutoRenew  false for a charge the buyer already opted out of: the user may have a newer
+     *                                  subscription whose auto renewal must stay as it is
+     */
+    public function execute(Payment $payment, ?int $amount = null, bool $disableAutoRenew = true): Payment
     {
         $amount ??= $this->refundableAmount($payment);
 
@@ -70,7 +74,9 @@ class RefundPayment
             'status' => PaymentStatus::RefundPending,
         ]);
 
-        $this->subscriptions->disableAutoRenew($payment->user);
+        if ($disableAutoRenew) {
+            $this->subscriptions->disableAutoRenew($payment->user);
+        }
 
         return $payment;
     }

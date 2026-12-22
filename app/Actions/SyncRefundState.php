@@ -7,6 +7,7 @@ use App\Contracts\PaymentGatewayInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\PaymentStatus;
 use App\Enums\RefundState;
+use App\Enums\SubscriptionStatus;
 use App\Exceptions\PaymentGatewayException;
 use App\Mail\RefundAttentionMail;
 use App\Models\Payment;
@@ -62,6 +63,10 @@ class SyncRefundState
             'refunded_at' => now(),
             'status' => PaymentStatus::Refunded,
         ]);
+
+        if ($payment->subscription !== null && $payment->subscription->status !== SubscriptionStatus::Active) {
+            return;
+        }
 
         $this->subscriptions->revoke($payment->user);
     }

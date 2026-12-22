@@ -2,6 +2,7 @@
 
 use App\Actions\CompletePayment;
 use App\Actions\RefundPayment;
+use App\Actions\SyncRefundState;
 use App\Contracts\PaymentGatewayInterface;
 use App\Enums\Locale;
 use App\Enums\PaymentStatus;
@@ -11,6 +12,7 @@ use App\Enums\SubscriptionStatus;
 use App\Exceptions\PaymentGatewayException;
 use App\Livewire\Settings\SubscriptionPage;
 use App\Mail\RefundAttentionMail;
+use App\Mail\RenewalAfterOptOutMail;
 use App\Mail\RenewalReminderMail;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -168,6 +170,61 @@ function pendingRefund(int $amount = 9900, string $requestedAt = '2026-10-19 11:
     ]);
 
     return [$user, $subscription, $payment];
+}
+
+function gatewayPaidButRefundFails(): PaymentGatewayInterface
+{
+    return new class implements PaymentGatewayInterface
+    {
+        public function provider(): string
+        {
+            return 'robokassa';
+        }
+
+        public function checkoutUrl(Payment $payment): string
+        {
+            return 'https://example.com';
+        }
+
+        public function chargeRecurring(Payment $payment): void {}
+
+        public function paymentState(Payment $payment): PaymentStatus
+        {
+            return PaymentStatus::Completed;
+        }
+
+        public function refund(Payment $payment, int $amount): string
+        {
+            throw new PaymentGatewayException('refund failed');
+        }
+
+        public function refundState(Payment $payment): RefundState
+        {
+            return RefundState::Processing;
+        }
+    };
+}
+
+function robokassaResult(Payment $payment): array
+{
+    config()->set('services.robokassa', [
+        'merchant_login' => 'entropiq',
+        'password1' => 'live-pass-1',
+        'password2' => 'live-pass-2',
+        'password3' => 'refund-pass-3',
+        'test_password1' => '',
+        'test_password2' => '',
+        'test_mode' => false,
+        'hash_algorithm' => 'md5',
+        'send_receipt' => false,
+    ]);
+    $payment->update(['provider' => 'robokassa']);
+
+    return [
+        'OutSum' => '99.00',
+        'InvId' => $payment->id,
+        'SignatureValue' => strtoupper(md5("99.00:{$payment->id}:live-pass-2")),
+    ];
 }
 
 /** @return array{User, Subscription, Payment} */
@@ -345,6 +402,243 @@ describe('subscriptions of a deleted user', function () {
 
         expect($payment->fresh()->status)->toBe(PaymentStatus::Refunded)
             ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Cancelled);
+    });
+});
+
+describe('renewal charge started before the buyer opted out', function () {
+    beforeEach(function () {
+        Mail::fake();
+        config()->set('services.admin.email', 'admin@example.test');
+    });
+
+    it('keeps waiting for the provider after auto renewal is turned off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 0, 'waiting' => 1])
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Active)
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Pending)
+            ->and($user->fresh()->isPremium())->toBeTrue();
+    });
+
+    it('keeps waiting for the provider after the account is deleted', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $user->delete();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 0, 'waiting' => 1])
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Active)
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Pending);
+    });
+
+    it('keeps waiting for the provider after recurring payments are switched off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        config()->set('services.payments.recurring', false);
+        [, $subscription, $renewal] = pendingRenewal();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 0, 'waiting' => 1])
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Active)
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Pending);
+    });
+
+    it('renews a paid charge after recurring payments are switched off when the buyer did not opt out', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        config()->set('services.payments.recurring', false);
+        [$user, $subscription, $renewal] = pendingRenewal();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 1, 'expired' => 0, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Completed)
+            ->and($subscription->fresh()->ends_at->toDateString())->toBe('2026-11-19')
+            ->and($user->fresh()->isPremium())->toBeTrue();
+    });
+
+    it('does not renew a charge paid after auto renewal is turned off and refunds it in full', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0]);
+
+        $renewal->refresh();
+
+        expect($renewal->status)->toBe(PaymentStatus::RefundPending)
+            ->and($renewal->refund_requested_amount)->toBe(9900)
+            ->and($renewal->refund_request_id)->toBe('req-1')
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+            ->and($subscription->fresh()->ends_at->toDateString())->toBe('2026-10-19')
+            ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
+
+        Mail::assertSent(RenewalAfterOptOutMail::class, fn (RenewalAfterOptOutMail $mail) => $mail->hasTo('admin@example.test')
+            && $mail->payment->is($renewal)
+            && $mail->refunded);
+    });
+
+    it('does not renew a charge paid after the account is deleted and refunds it in full', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $user->delete();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and($renewal->fresh()->refund_requested_amount)->toBe(9900)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired);
+
+        Mail::assertSent(RenewalAfterOptOutMail::class);
+    });
+
+    it('ends the subscription when the provider declines the charge after auto renewal is turned off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Failed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Failed)
+            ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
+
+        Mail::assertNothingSent();
+    });
+
+    it('gives up after the grace period when auto renewal is turned off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        $this->travel(SubscriptionRenewalService::PENDING_GRACE_HOURS)->hours();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Failed)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired);
+    });
+
+    it('keeps the subscription unrenewed and alerts the admin when the refund request fails', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayPaidButRefundFails());
+        [, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        app(SubscriptionRenewalService::class)->processDue();
+
+        expect($renewal->fresh()->status)->toBe(PaymentStatus::Completed)
+            ->and($renewal->fresh()->refund_request_id)->toBeNull()
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired);
+
+        Mail::assertSent(RenewalAfterOptOutMail::class, fn (RenewalAfterOptOutMail $mail) => ! $mail->refunded);
+    });
+
+    it('does not renew on the payment notification after auto renewal is turned off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        $data = robokassaResult($renewal);
+
+        $this->post('/payments/robokassa/result', $data)->assertOk()->assertSeeText("OK{$renewal->id}");
+        $this->post('/payments/robokassa/result', $data)->assertOk();
+
+        expect($renewal->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+            ->and($subscription->fresh()->ends_at->toDateString())->toBe('2026-10-19')
+            ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
+
+        Mail::assertSentCount(1);
+    });
+
+    it('does not bring back a subscription on a late notification after auto renewal is turned off', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        $this->travel(SubscriptionRenewalService::PENDING_GRACE_HOURS)->hours();
+        app(SubscriptionRenewalService::class)->processDue();
+
+        $this->post('/payments/robokassa/result', robokassaResult($renewal))->assertOk();
+
+        expect($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::RefundPending);
+    });
+
+    it('still renews on a late notification when the buyer did not opt out', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $this->travel(SubscriptionRenewalService::PENDING_GRACE_HOURS)->hours();
+        app(SubscriptionRenewalService::class)->processDue();
+
+        $this->post('/payments/robokassa/result', robokassaResult($renewal))->assertOk();
+
+        expect($subscription->fresh()->status)->toBe(SubscriptionStatus::Active)
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Completed)
+            ->and($user->fresh()->isPremium())->toBeTrue();
+
+        Mail::assertNothingSent();
+    });
+
+    it('keeps a subscription bought later when the refund of an opted out charge finishes', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        app(SubscriptionRenewalService::class)->processDue();
+        $user->refresh();
+        [, $newSubscription] = paidSubscription(endsAt: '2026-11-19 12:00', user: $user);
+        $user->update(['subscription_plan' => SubscriptionPlan::Monthly]);
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Finished));
+
+        app(SyncRefundState::class)->execute($renewal->fresh());
+
+        expect($renewal->fresh()->status)->toBe(PaymentStatus::Refunded)
+            ->and($newSubscription->fresh()->status)->toBe(SubscriptionStatus::Active)
+            ->and($user->fresh()->isPremium())->toBeTrue();
+    });
+
+    it('keeps auto renewal of a newer subscription when a late opted out charge is refunded', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        $this->travel(SubscriptionRenewalService::PENDING_GRACE_HOURS)->hours();
+        app(SubscriptionRenewalService::class)->processDue();
+        [, $newSubscription] = paidSubscription(endsAt: '2026-12-21 12:00', user: $user->fresh());
+
+        $this->post('/payments/robokassa/result', robokassaResult($renewal))->assertOk();
+
+        expect($renewal->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and($newSubscription->fresh()->auto_renew)->toBeTrue()
+            ->and($newSubscription->fresh()->status)->toBe(SubscriptionStatus::Active);
+    });
+
+    it('alerts the admin when the refund fails with an unexpected error', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        $this->app->bind(RefundPayment::class, fn () => throw new RuntimeException('unexpected'));
+        [, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Completed);
+
+        Mail::assertSent(RenewalAfterOptOutMail::class, fn (RenewalAfterOptOutMail $mail) => ! $mail->refunded);
+    });
+
+    it('does not promise a refund while recurring payments are off and the buyer did not opt out', function () {
+        config()->set('services.payments.recurring', false);
+        [$user] = pendingRenewal();
+
+        Livewire::actingAs($user)->test(SubscriptionPage::class)
+            ->assertDontSee(__('payments.pending_renewal_note_off'))
+            ->assertDontSee(__('payments.pending_renewal_note'));
+    });
+
+    it('tells the buyer on the subscription page that a started charge will be refunded', function () {
+        [$user, $subscription] = pendingRenewal();
+
+        Livewire::actingAs($user)->test(SubscriptionPage::class)
+            ->assertSee(__('payments.pending_renewal_note'));
+
+        $subscription->update(['auto_renew' => false]);
+
+        Livewire::actingAs($user)->test(SubscriptionPage::class)
+            ->assertSee(__('payments.pending_renewal_note_off'));
+    });
+
+    it('does not show the note without a started charge', function () {
+        [$user] = paidSubscription(endsAt: '2026-10-25 12:00');
+
+        Livewire::actingAs($user)->test(SubscriptionPage::class)
+            ->assertDontSee(__('payments.pending_renewal_note'));
     });
 });
 

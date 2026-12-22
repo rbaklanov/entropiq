@@ -77,47 +77,23 @@ class SubscriptionRenewalService
     /** @return 'charged'|'expired'|'waiting' */
     private function processSubscription(Subscription $subscription): string
     {
+        $renewal = $this->renewalForCurrentPeriod($subscription);
+
+        if ($renewal?->status === PaymentStatus::Pending) {
+            return $this->resolvePendingRenewal($subscription, $renewal);
+        }
+
         if ($subscription->user->trashed()) {
             $this->subscriptions->disableAutoRenew($subscription->user);
 
             return $this->expire($subscription);
         }
 
-        if (! $subscription->auto_renew) {
+        if (! $subscription->auto_renew || ! RecurringPayments::enabled()) {
             return $this->expire($subscription);
         }
-
-        if (! RecurringPayments::enabled()) {
-            return $this->expire($subscription);
-        }
-
-        $renewal = $this->renewalForCurrentPeriod($subscription);
 
         if ($renewal?->status === PaymentStatus::Failed) {
-            return $this->expire($subscription);
-        }
-
-        if ($renewal?->status === PaymentStatus::Pending) {
-            $providerStatus = $this->providerStatus($renewal);
-
-            if ($providerStatus === PaymentStatus::Completed) {
-                $this->completePayment->execute($renewal);
-
-                return 'charged';
-            }
-
-            if ($providerStatus === PaymentStatus::Failed) {
-                $renewal->update(['status' => PaymentStatus::Failed]);
-
-                return $this->expire($subscription);
-            }
-
-            if ($renewal->created_at?->gt(now()->subHours(self::PENDING_GRACE_HOURS))) {
-                return 'waiting';
-            }
-
-            $renewal->update(['status' => PaymentStatus::Failed]);
-
             return $this->expire($subscription);
         }
 
@@ -153,6 +129,36 @@ class SubscriptionRenewalService
         }
 
         return 'charged';
+    }
+
+    /**
+     * A started charge is resolved before anything else: the buyer may opt out while the provider is still charging,
+     * and ending the subscription then would leave the payment pending with the money possibly taken.
+     *
+     * @return 'charged'|'expired'|'waiting'
+     */
+    private function resolvePendingRenewal(Subscription $subscription, Payment $renewal): string
+    {
+        $providerStatus = $this->providerStatus($renewal);
+
+        if ($providerStatus === PaymentStatus::Completed) {
+            $this->completePayment->execute($renewal);
+
+            return $subscription->fresh()?->status === SubscriptionStatus::Active ? 'charged' : 'expired';
+        }
+
+        if ($providerStatus === PaymentStatus::Pending
+            && $renewal->created_at?->gt(now()->subHours(self::PENDING_GRACE_HOURS))) {
+            return 'waiting';
+        }
+
+        $renewal->update(['status' => PaymentStatus::Failed]);
+
+        if ($subscription->user->trashed()) {
+            $this->subscriptions->disableAutoRenew($subscription->user);
+        }
+
+        return $this->expire($subscription);
     }
 
     private function renewalForCurrentPeriod(Subscription $subscription): ?Payment

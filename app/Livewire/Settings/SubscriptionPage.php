@@ -4,9 +4,11 @@ namespace App\Livewire\Settings;
 
 use App\Actions\StartCheckout;
 use App\Contracts\SubscriptionServiceInterface;
+use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
 use App\Livewire\Concerns\InteractsWithCurrentUser;
+use App\Models\Payment;
 use App\Models\Subscription;
 use App\Services\SubscriptionRenewalService;
 use App\Support\Money;
@@ -74,7 +76,16 @@ class SubscriptionPage extends Component
             && $activeSubscription->ends_at !== null
             && $activeSubscription->ends_at->lte(now()->addDays(SubscriptionRenewalService::REMINDER_DAYS));
 
+        $renewalCharging = $activeSubscription !== null
+            && $activeSubscription->ends_at?->isPast()
+            && Payment::query()
+                ->where('subscription_id', $activeSubscription->id)
+                ->whereNotNull('parent_payment_id')
+                ->where('status', PaymentStatus::Pending)
+                ->exists();
+
         return view('livewire.settings.subscription-page', [
+            'renewalCharging' => $renewalCharging,
             'isPremium' => $subscriptionService->isPremium($user),
             'currentPlan' => $user->subscription_plan,
             'activeSubscription' => $activeSubscription,
