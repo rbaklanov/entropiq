@@ -8,6 +8,7 @@ use App\Contracts\GoalCalculationServiceInterface;
 use App\Contracts\InflationServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\TransactionType;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\AiAdvice;
 use App\Models\Category;
 use App\Models\Goal;
@@ -22,6 +23,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class Dashboard extends Component
 {
+    use InteractsWithCurrentUser;
+
     private const RECENT_LIMIT = 5;
 
     private const TOP_CATEGORIES_LIMIT = 5;
@@ -39,7 +42,7 @@ class Dashboard extends Component
 
     public function deleteTransaction(int $id, DeleteTransaction $deleteTransaction): void
     {
-        $deleteTransaction->execute(auth()->user(), $id);
+        $deleteTransaction->execute($this->currentUser(), $id);
     }
 
     public function render(): View
@@ -47,7 +50,7 @@ class Dashboard extends Component
         $service = app(TransactionService::class);
         $inflation = app(InflationServiceInterface::class);
         $calc = app(GoalCalculationServiceInterface::class);
-        $user = auth()->user();
+        $user = $this->currentUser();
         $userId = $user->id;
         $subscriptionService = app(SubscriptionServiceInterface::class);
 

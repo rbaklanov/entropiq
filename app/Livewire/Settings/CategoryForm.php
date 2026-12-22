@@ -5,6 +5,7 @@ namespace App\Livewire\Settings;
 use App\Contracts\CategoryServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\TransactionType;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Category;
 use App\Rules\UniqueCategoryName;
 use App\Support\CategoryIcons;
@@ -17,6 +18,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class CategoryForm extends Component
 {
+    use InteractsWithCurrentUser;
+
     public ?int $categoryId = null;
 
     public string $type = 'expense';
@@ -32,7 +35,7 @@ class CategoryForm extends Component
     public function mount(?Category $category = null): void
     {
         if ($category?->exists) {
-            abort_unless($category->user_id === auth()->id() && ! $category->is_system, 404);
+            abort_unless($category->user_id === $this->currentUser()->id && ! $category->is_system, 404);
 
             $this->categoryId = $category->id;
             $this->type = $category->type->value;
@@ -44,7 +47,7 @@ class CategoryForm extends Component
             return;
         }
 
-        if (! app(SubscriptionServiceInterface::class)->canCreateCategory(auth()->user())) {
+        if (! app(SubscriptionServiceInterface::class)->canCreateCategory($this->currentUser())) {
             session()->flash('error', __('categories.limit_reached'));
             $this->redirectRoute('settings.categories.index');
         }
@@ -88,7 +91,7 @@ class CategoryForm extends Component
     {
         return [
             'type' => ['required', Rule::enum(TransactionType::class)],
-            'name' => ['required', 'string', 'max:40', new UniqueCategoryName((int) auth()->id(), $this->type, $this->categoryId)],
+            'name' => ['required', 'string', 'max:40', new UniqueCategoryName((int) $this->currentUser()->id, $this->type, $this->categoryId)],
             'parentId' => ['required', Category::systemParentRule($this->type)],
             'icon' => ['required', Rule::in(CategoryIcons::keys())],
         ];
@@ -121,14 +124,14 @@ class CategoryForm extends Component
             return;
         }
 
-        if (! $subscriptions->canCreateCategory(auth()->user())) {
+        if (! $subscriptions->canCreateCategory($this->currentUser())) {
             session()->flash('error', __('categories.limit_reached'));
             $this->redirectRoute('settings.categories.index');
 
             return;
         }
 
-        $categories->create(auth()->user(), $data);
+        $categories->create($this->currentUser(), $data);
         session()->flash('success', __('categories.created'));
         $this->redirectRoute('settings.categories.index');
     }
@@ -146,7 +149,7 @@ class CategoryForm extends Component
 
     private function ownCategory(): Category
     {
-        return Category::ownedBy((int) auth()->id())->findOrFail($this->categoryId);
+        return Category::ownedBy((int) $this->currentUser()->id)->findOrFail($this->categoryId);
     }
 
     /** @return Collection<int, Category> */

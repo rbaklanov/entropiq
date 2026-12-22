@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Settings;
 
+use App\Actions\DeleteAccount;
 use App\Contracts\ExportServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Currency;
 use App\Models\NotificationSetting;
 use Illuminate\View\View;
@@ -13,6 +15,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 #[Layout('components.layouts.app')]
 class SettingsPage extends Component
 {
+    use InteractsWithCurrentUser;
+
     public bool $emailWeekly = true;
 
     public bool $pushGoals = true;
@@ -25,7 +29,7 @@ class SettingsPage extends Component
 
     public function mount(): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
         $settings = $user->notificationSetting ?? NotificationSetting::defaultValues();
 
         $this->emailWeekly = is_array($settings) ? $settings['email_weekly'] : $settings->email_weekly;
@@ -52,7 +56,7 @@ class SettingsPage extends Component
 
     public function updateLocale(): void
     {
-        auth()->user()->update(['locale' => $this->locale]);
+        $this->currentUser()->update(['locale' => $this->locale]);
 
         session()->flash('success', __('profile.updated'));
         $this->redirectRoute('settings.index');
@@ -60,7 +64,7 @@ class SettingsPage extends Component
 
     public function updateCurrency(): void
     {
-        auth()->user()->update(['currency_code' => $this->currencyCode]);
+        $this->currentUser()->update(['currency_code' => $this->currencyCode]);
 
         session()->flash('success', __('profile.updated'));
         $this->redirectRoute('settings.index');
@@ -70,12 +74,12 @@ class SettingsPage extends Component
     {
         $exportService = app(ExportServiceInterface::class);
 
-        return $exportService->transactionsToCsv(auth()->user());
+        return $exportService->transactionsToCsv($this->currentUser());
     }
 
     public function deleteAccount(): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         if ($user->isDemo()) {
             session()->flash('error', __('settings.demo_locked'));
@@ -84,16 +88,7 @@ class SettingsPage extends Component
             return;
         }
 
-        $user->tokens()->delete();
-
-        $user->update([
-            'phone' => "deleted_{$user->id}",
-            'name' => null,
-            'email' => null,
-            'email_verified_at' => null,
-        ]);
-
-        $user->delete();
+        app(DeleteAccount::class)->execute($user);
 
         auth()->logout();
         session()->invalidate();
@@ -104,7 +99,7 @@ class SettingsPage extends Component
 
     public function render(): View
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         return view('livewire.settings.settings-page', [
             'user' => $user,
@@ -115,7 +110,7 @@ class SettingsPage extends Component
 
     private function saveNotificationSettings(): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         $user->notificationSetting()->updateOrCreate([], [
             'email_weekly' => $this->emailWeekly,

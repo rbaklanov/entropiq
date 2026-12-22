@@ -4,6 +4,7 @@ namespace App\Livewire\Settings;
 
 use App\Actions\ChangeUserEmail;
 use App\Actions\SendEmailVerification;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
@@ -14,14 +15,16 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class ProfilePage extends Component
 {
+    use InteractsWithCurrentUser;
+
     public string $name = '';
 
     public string $email = '';
 
     public function mount(): void
     {
-        $this->name = auth()->user()->name ?? '';
-        $this->email = auth()->user()->email ?? '';
+        $this->name = $this->currentUser()->name ?? '';
+        $this->email = $this->currentUser()->email ?? '';
     }
 
     /** @return array<string, array<int, mixed>> */
@@ -34,14 +37,14 @@ class ProfilePage extends Component
                 'string',
                 'email',
                 'max:255',
-                Rule::unique(User::class, 'email')->ignore(auth()->id())->whereNull('deleted_at'),
+                Rule::unique(User::class, 'email')->ignore($this->currentUser()->id)->whereNull('deleted_at'),
             ],
         ];
     }
 
     public function save(ChangeUserEmail $changeUserEmail): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         if ($user->isDemo()) {
             session()->flash('error', __('settings.demo_locked'));
@@ -67,7 +70,7 @@ class ProfilePage extends Component
 
     public function resendVerification(SendEmailVerification $sendEmailVerification): void
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         if (blank($user->email) || $user->hasVerifiedEmail()) {
             return;
@@ -89,7 +92,7 @@ class ProfilePage extends Component
     public function render(): View
     {
         return view('livewire.settings.profile-page', [
-            'user' => auth()->user(),
+            'user' => $this->currentUser(),
         ]);
     }
 }

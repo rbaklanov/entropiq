@@ -31,7 +31,7 @@ class NotificationSettingsController extends Controller
 
     private function resolveSettings(Request $request): NotificationSetting
     {
-        return $request->user()
+        return $this->currentUser($request)
             ->notificationSetting()
             ->firstOrCreate([], NotificationSetting::defaultValues());
     }

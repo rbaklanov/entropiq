@@ -3,6 +3,7 @@
 namespace App\Livewire\Advice;
 
 use App\Contracts\SubscriptionServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\AiAdvice;
 use Illuminate\View\View;
 use Livewire\Attributes\Layout;
@@ -11,9 +12,11 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class AdviceList extends Component
 {
+    use InteractsWithCurrentUser;
+
     public function render(): View
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
         $subscriptionService = app(SubscriptionServiceInterface::class);
 
         $advices = AiAdvice::where('user_id', $user->id)

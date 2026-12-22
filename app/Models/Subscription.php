@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property ?Carbon $ends_at
  * @property bool $auto_renew
  * @property ?Carbon $renewal_reminder_sent_at
+ * @property-read User $user
  */
 class Subscription extends Model
 {
@@ -54,7 +55,7 @@ class Subscription extends Model
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     /** @return HasMany<Payment, $this> */

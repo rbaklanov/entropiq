@@ -42,7 +42,7 @@ class CpiImportCommand extends Command
         }
 
         /** @var array<int, array{code: string, name: string, parent_code: ?string, app_category_ru: ?string}> $categories */
-        $categories = json_decode(file_get_contents($path), true);
+        $categories = json_decode((string) file_get_contents($path), true);
         $imported = 0;
         $skipped = 0;
 
@@ -81,7 +81,7 @@ class CpiImportCommand extends Command
             return self::FAILURE;
         }
 
-        $json = json_decode(file_get_contents($file), true);
+        $json = json_decode((string) file_get_contents($file), true);
 
         if (! $json || ! isset($json['data'])) {
             $this->error('Invalid JSON format. Expected {"data": [...]}');

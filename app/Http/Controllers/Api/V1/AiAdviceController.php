@@ -18,7 +18,7 @@ class AiAdviceController extends Controller
 
     public function index(Request $request): AiAdviceCollection
     {
-        $advices = AiAdvice::where('user_id', $request->user()->id)
+        $advices = AiAdvice::where('user_id', $this->currentUser($request)->id)
             ->orderByDesc('generated_at')
             ->paginate(20);
 
@@ -27,9 +27,9 @@ class AiAdviceController extends Controller
 
     public function show(Request $request, AiAdvice $advice): AiAdviceResource|JsonResponse
     {
-        abort_unless($advice->user_id === $request->user()->id, 403);
+        abort_unless($advice->user_id === $this->currentUser($request)->id, 403);
 
-        if (! $this->subscriptionService->canViewAdvice($request->user(), $advice)) {
+        if (! $this->subscriptionService->canViewAdvice($this->currentUser($request), $advice)) {
             return $this->lockedResponse();
         }
 
@@ -43,9 +43,9 @@ class AiAdviceController extends Controller
      */
     public function rate(Request $request, AiAdvice $advice): JsonResponse
     {
-        abort_unless($advice->user_id === $request->user()->id, 403);
+        abort_unless($advice->user_id === $this->currentUser($request)->id, 403);
 
-        if (! $this->subscriptionService->canViewAdvice($request->user(), $advice)) {
+        if (! $this->subscriptionService->canViewAdvice($this->currentUser($request), $advice)) {
             return $this->lockedResponse();
         }
 

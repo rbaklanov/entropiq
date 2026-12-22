@@ -3,6 +3,7 @@
 namespace App\Livewire\Transactions;
 
 use App\Contracts\RecurringServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\RecurringRule;
 use App\Services\SubscriptionService;
 use Illuminate\View\View;
@@ -12,6 +13,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class RecurringRulesList extends Component
 {
+    use InteractsWithCurrentUser;
+
     public ?string $status = null;
 
     public function pause(int $id, RecurringServiceInterface $recurring): void
@@ -42,12 +45,12 @@ class RecurringRulesList extends Component
 
     private function findRule(int $id): ?RecurringRule
     {
-        return RecurringRule::where('user_id', auth()->id())->find($id);
+        return RecurringRule::where('user_id', $this->currentUser()->id)->find($id);
     }
 
     public function render(): View
     {
-        $rules = RecurringRule::where('user_id', auth()->id())
+        $rules = RecurringRule::where('user_id', $this->currentUser()->id)
             ->with('category')
             ->orderByDesc('is_active')
             ->orderBy('next_run_at')
@@ -55,7 +58,7 @@ class RecurringRulesList extends Component
 
         return view('livewire.transactions.recurring-rules-list', [
             'rules' => $rules,
-            'isPremium' => auth()->user()->isPremium(),
+            'isPremium' => $this->currentUser()->isPremium(),
             'freeLimit' => SubscriptionService::FREE_MONTHLY_TRANSACTION_LIMIT,
         ]);
     }

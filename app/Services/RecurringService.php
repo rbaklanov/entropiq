@@ -23,6 +23,7 @@ class RecurringService implements RecurringServiceInterface
         $now ??= now();
 
         $rules = RecurringRule::due($now)
+            ->whereHas('user')
             ->with('user')
             ->get();
 
@@ -112,8 +113,14 @@ class RecurringService implements RecurringServiceInterface
         $created = collect();
         $skipped = 0;
 
+        $user = $rule->user;
+
+        if ($user === null) {
+            return $created;
+        }
+
         while ($rule->next_run_at <= $now) {
-            if ($this->subscriptions->canAddTransaction($rule->user, $rule->next_run_at)) {
+            if ($this->subscriptions->canAddTransaction($user, $rule->next_run_at)) {
                 $created->push($this->createTransactionFromRule($rule));
             } else {
                 $skipped++;

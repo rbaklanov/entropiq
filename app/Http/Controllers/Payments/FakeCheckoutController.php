@@ -13,7 +13,7 @@ class FakeCheckoutController extends Controller
     public function __invoke(Request $request, Payment $payment, CompletePayment $completePayment): RedirectResponse
     {
         abort_unless(config('services.payments.driver') === 'fake', 404);
-        abort_unless($payment->user_id === $request->user()?->id, 403);
+        abort_unless($payment->user_id === $this->currentUser($request)->id, 403);
 
         $completePayment->execute($payment);
 

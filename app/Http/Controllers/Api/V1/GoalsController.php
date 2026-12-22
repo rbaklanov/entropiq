@@ -29,7 +29,7 @@ class GoalsController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $goals = $request->user()
+        $goals = $this->currentUser($request)
             ->goals()
             ->orderByDesc('created_at')
             ->get();
@@ -39,7 +39,7 @@ class GoalsController extends Controller
 
     public function store(StoreGoalRequest $request): GoalResource|JsonResponse
     {
-        if (! $this->subscriptionService->canCreateGoal($request->user())) {
+        if (! $this->subscriptionService->canCreateGoal($this->currentUser($request))) {
             return response()->json([
                 'message' => __('goals.limit_reached'),
                 'upgrade_url' => route('settings.subscription'),
@@ -51,7 +51,7 @@ class GoalsController extends Controller
         $data['status'] = GoalStatus::Active;
         $data['current_amount'] = $request->validated('initial_amount', 0);
 
-        $goal = $request->user()->goals()->create($data);
+        $goal = $this->currentUser($request)->goals()->create($data);
 
         if ($goal->current_amount > 0) {
             $goal->contributions()->create([
@@ -65,7 +65,7 @@ class GoalsController extends Controller
 
     public function show(Request $request, Goal $goal): GoalResource
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         $goal->load('contributions');
 
@@ -74,7 +74,7 @@ class GoalsController extends Controller
 
     public function update(UpdateGoalRequest $request, Goal $goal): GoalResource
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         $goal->update($request->validated());
 
@@ -83,7 +83,7 @@ class GoalsController extends Controller
 
     public function destroy(Request $request, Goal $goal): JsonResponse
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         $goal->delete();
 
@@ -92,7 +92,7 @@ class GoalsController extends Controller
 
     public function contribute(ContributeRequest $request, Goal $goal): GoalContributionResource
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
         abort_if($goal->isAchieved(), 422, __('goals.already_achieved'));
 
         $amount = $request->validated('amount');
@@ -104,7 +104,7 @@ class GoalsController extends Controller
 
         $goal->increment('current_amount', $amount);
 
-        if ($goal->fresh()->current_amount >= $goal->target_amount) {
+        if ($goal->refresh()->current_amount >= $goal->target_amount) {
             $goal->update(['status' => GoalStatus::Achieved]);
         }
 
@@ -113,7 +113,7 @@ class GoalsController extends Controller
 
     public function scenarios(Request $request, Goal $goal): JsonResponse
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         try {
             return response()->json($this->calculationService->buildScenarios($goal));
@@ -127,7 +127,7 @@ class GoalsController extends Controller
 
     public function whatIf(Request $request, Goal $goal): JsonResponse
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         $additional = (int) $request->input('additional_monthly', 0);
 
@@ -136,7 +136,7 @@ class GoalsController extends Controller
 
     public function forecast(GoalForecastRequest $request, Goal $goal): JsonResponse
     {
-        abort_unless($goal->user_id === $request->user()->id, 403);
+        abort_unless($goal->user_id === $this->currentUser($request)->id, 403);
 
         $additional = (int) $request->validated('additional_monthly', 0);
 

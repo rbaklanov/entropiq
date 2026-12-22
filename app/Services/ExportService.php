@@ -13,6 +13,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Maatwebsite\Excel\Excel as ExcelType;
 use Maatwebsite\Excel\Facades\Excel;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExportService implements ExportServiceInterface
@@ -31,6 +32,11 @@ class ExportService implements ExportServiceInterface
 
         return response()->streamDownload(function () use ($transactions) {
             $handle = fopen('php://output', 'w');
+
+            if ($handle === false) {
+                throw new RuntimeException('Cannot open the output stream for the CSV export.');
+            }
+
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
             fputcsv($handle, [

@@ -4,6 +4,7 @@ namespace App\Livewire\Transactions;
 
 use App\Actions\DeleteTransaction;
 use App\Contracts\SubscriptionServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Services\TransactionService;
@@ -17,6 +18,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class TransactionsList extends Component
 {
+    use InteractsWithCurrentUser;
+
     #[Url]
     public string $type = '';
 
@@ -78,7 +81,7 @@ class TransactionsList extends Component
 
     public function deleteTransaction(int $id, DeleteTransaction $deleteTransaction): void
     {
-        if ($deleteTransaction->execute(auth()->user(), $id)) {
+        if ($deleteTransaction->execute($this->currentUser(), $id)) {
             $this->dispatch('transaction-deleted');
         }
     }
@@ -172,7 +175,7 @@ class TransactionsList extends Component
     public function render(): View
     {
         $service = app(TransactionService::class);
-        $userId = auth()->id();
+        $userId = $this->currentUser()->id;
         $filters = $this->buildFilters();
 
         $paginator = $service->getForPeriod($userId, $filters, $this->perPage);
@@ -182,7 +185,7 @@ class TransactionsList extends Component
         $categories = Category::forPicker($userId);
 
         $subscriptionService = app(SubscriptionServiceInterface::class);
-        $user = auth()->user();
+        $user = $this->currentUser();
         $transactionsRemaining = $subscriptionService->transactionsRemaining($user);
 
         return view('livewire.transactions.transactions-list', [

@@ -86,7 +86,7 @@ class EmissCpiService implements CpiProviderInterface
         }
 
         return new CpiRecord(
-            period: Carbon::create((int) $year, $month, 1)->startOfDay(),
+            period: Carbon::createMidnightDate((int) $year, $month, 1),
             categoryCode: $categoryCode,
             value: (float) $value,
         );
