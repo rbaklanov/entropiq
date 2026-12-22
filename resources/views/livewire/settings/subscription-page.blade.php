@@ -169,10 +169,16 @@
                 >
                     {{ __('payments.disable_auto_renew') }}
                 </button>
+                @if($renewalCharging)
+                    <p class="mt-3 text-sm text-gray-600">{{ __('payments.pending_renewal_note') }}</p>
+                @endif
             @else
                 <p class="text-sm text-gray-900">
                     {{ __('payments.auto_renew_off', ['date' => $activeSubscription->ends_at->translatedFormat('j F Y')]) }}
                 </p>
+                @if($renewalCharging)
+                    <p class="mt-3 text-sm text-gray-600">{{ __('payments.pending_renewal_note_off') }}</p>
+                @endif
             @endif
         </div>
     @endif
