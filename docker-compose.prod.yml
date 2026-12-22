@@ -1,5 +1,10 @@
 services:
   app:
+    # scripts/deploy.sh pulls the image built by GitHub Actions for the current
+    # commit and tags it as :deployed, so manual compose commands without
+    # IMAGE_TAG keep using the image that is running. `build` is the fallback
+    # (scripts/deploy.sh --build) when GHCR is unavailable.
+    image: ghcr.io/rbaklanov/entropiq:${IMAGE_TAG:-deployed}
     build:
       context: .
       dockerfile: docker/php/Dockerfile.prod
