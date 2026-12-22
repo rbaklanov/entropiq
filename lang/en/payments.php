@@ -22,6 +22,14 @@ return [
     'disable_auto_renew_confirm' => 'Turn off auto renewal? There will be no new charges, Premium stays until the end of the paid period.',
     'auto_renew_disabled' => 'Auto renewal is off. Premium stays until the end of the paid period.',
 
+    'opt_out_alert_subject' => ':app: renewal payment #:payment was paid after opt out',
+    'opt_out_alert_heading' => 'Renewal paid after opt out',
+    'opt_out_alert_text' => 'Robokassa confirmed the charge of :amount ₽ for payment #:payment (subscription #:subscription), started before the buyer turned off auto renewal or deleted the account. The subscription was not renewed.',
+    'opt_out_alert_refunded' => 'A refund of the whole amount was requested automatically, request :request. Robochecks cancel the receipt. payments:sync-refunds checks the refund state.',
+    'opt_out_alert_refund_failed' => 'The automatic refund request failed. Refund by hand: php artisan payments:refund :payment.',
+    'pending_renewal_note' => 'A charge for the new period has already started. If you turn off auto renewal and the payment goes through, the money will be returned automatically.',
+    'pending_renewal_note_off' => 'A charge for the new period started before auto renewal was turned off. If the payment goes through, the money will be returned automatically.',
+
     'reminder_subject' => ':app: your subscription renews soon',
     'reminder_heading' => 'Your Premium subscription renews soon',
     'reminder_text' => 'On :date, :amount ₽ will be charged to your card for the next period of Entropiq Premium.',
