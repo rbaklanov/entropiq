@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property TransactionType $type
  * @property Carbon $date
+ * @property-read Category $category
  */
 class Transaction extends Model
 {
@@ -97,7 +98,7 @@ class Transaction extends Model
     public function isSavingsTransfer(): bool
     {
         return $this->type === TransactionType::Expense
-            && $this->category?->is_savings === true;
+            && $this->category->is_savings === true;
     }
 
     /** @param Builder<self> $query */

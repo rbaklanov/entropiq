@@ -9,6 +9,7 @@ use App\Dto\GoalForecast;
 use App\Enums\GoalStatus;
 use App\Enums\TransactionType;
 use App\Exceptions\GoalForecastUnavailable;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Category;
 use App\Models\Goal;
 use App\Models\Transaction;
@@ -24,6 +25,8 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class GoalDetail extends Component
 {
+    use InteractsWithCurrentUser;
+
     private const CONFIDENT_PAYMENT_MIN_MONTHS = 12;
 
     private const PACE_TOLERANCE = 0.05;
@@ -42,7 +45,7 @@ class GoalDetail extends Component
 
     public function mount(Goal $goal): void
     {
-        abort_unless($goal->user_id === auth()->id(), 403);
+        abort_unless($goal->user_id === $this->currentUser()->id, 403);
         $this->goal = $goal;
     }
 
@@ -71,7 +74,7 @@ class GoalDetail extends Component
     public function updatedContributeAmountDisplay(string $value): void
     {
         $normalized = str_replace(',', '.', $value);
-        $normalized = preg_replace('/[^\d.]/', '', $normalized);
+        $normalized = (string) preg_replace('/[^\d.]/', '', $normalized);
 
         $parts = explode('.', $normalized, 2);
         $integer = ltrim($parts[0], '0') ?: '';
@@ -117,7 +120,7 @@ class GoalDetail extends Component
             $savingsCategory = Category::system()->savings()->first();
 
             $transaction = Transaction::create([
-                'user_id' => auth()->id(),
+                'user_id' => $this->currentUser()->id,
                 'category_id' => $savingsCategory?->id,
                 'type' => TransactionType::Expense,
                 'amount' => $this->contributeAmount,
@@ -165,7 +168,7 @@ class GoalDetail extends Component
         $calc = app(GoalCalculationServiceInterface::class);
         $monthsLeft = $calc->getMonthsLeft($this->goal);
         $subscriptionService = app(SubscriptionServiceInterface::class);
-        $premiumLocked = ! $subscriptionService->isPremium(auth()->user());
+        $premiumLocked = ! $subscriptionService->isPremium($this->currentUser());
         $scenarios = $premiumLocked ? [] : $this->scenarios($calc);
         $whatIf = $premiumLocked ? [] : $calc->whatIf($this->goal, $this->whatIfAmount);
         $forecast = $premiumLocked ? null : $this->forecast();

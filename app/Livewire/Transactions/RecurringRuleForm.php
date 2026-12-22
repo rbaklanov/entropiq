@@ -5,6 +5,7 @@ namespace App\Livewire\Transactions;
 use App\Contracts\RecurringServiceInterface;
 use App\Enums\RecurringInterval;
 use App\Enums\TransactionType;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Livewire\Concerns\ParsesAmountInput;
 use App\Models\Category;
 use App\Models\RecurringRule;
@@ -17,6 +18,7 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class RecurringRuleForm extends Component
 {
+    use InteractsWithCurrentUser;
     use ParsesAmountInput;
 
     public ?int $ruleId = null;
@@ -41,7 +43,7 @@ class RecurringRuleForm extends Component
             return;
         }
 
-        abort_unless($rule->user_id === auth()->id(), 403);
+        abort_unless($rule->user_id === $this->currentUser()->id, 403);
 
         $this->ruleId = $rule->id;
         $this->type = $rule->type->value;
@@ -71,7 +73,7 @@ class RecurringRuleForm extends Component
         return [
             'type' => ['required', Rule::enum(TransactionType::class)],
             'amount' => ['required', 'integer', 'min:1'],
-            'categoryId' => ['required', Category::availableRule(auth()->id(), $this->type)],
+            'categoryId' => ['required', Category::availableRule($this->currentUser()->id, $this->type)],
             'interval' => ['required', Rule::enum(RecurringInterval::class)],
             'date' => ['required', 'date'],
             'comment' => ['nullable', 'string', 'max:255'],
@@ -114,7 +116,7 @@ class RecurringRuleForm extends Component
             return;
         }
 
-        $recurring->startRule(auth()->user(), [...$data, 'start_date' => $this->date]);
+        $recurring->startRule($this->currentUser(), [...$data, 'start_date' => $this->date]);
         session()->flash('success', __('recurring.created'));
         $this->redirectRoute('recurring.index');
     }
@@ -129,13 +131,13 @@ class RecurringRuleForm extends Component
 
     private function ownRule(): RecurringRule
     {
-        return RecurringRule::where('user_id', auth()->id())->findOrFail($this->ruleId);
+        return RecurringRule::where('user_id', $this->currentUser()->id)->findOrFail($this->ruleId);
     }
 
     /** @return Collection<int, Category> */
     private function getCategories(): Collection
     {
-        return Category::forPicker(auth()->id(), $this->type);
+        return Category::forPicker($this->currentUser()->id, $this->type);
     }
 
     public function render(): View

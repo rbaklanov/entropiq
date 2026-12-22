@@ -164,7 +164,7 @@ class DemoSeeder extends Seeder
             return;
         }
 
-        $amount = $month->lt(Carbon::create(2026, 1, 1)) ? 89_000_00 : 97_500_00;
+        $amount = $month->lt(Carbon::createMidnightDate(2026, 1, 1)) ? 89_000_00 : 97_500_00;
 
         foreach ([5 => 'Зарплата', 20 => 'Аванс'] as $day => $comment) {
             $date = $month->copy()->day($day);

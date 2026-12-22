@@ -311,6 +311,43 @@ describe('while recurring payments are off', function () {
     });
 });
 
+describe('subscriptions of a deleted user', function () {
+    it('are expired with auto renewal off instead of being charged', function () {
+        [$user, $subscription] = paidSubscription();
+        $user->delete();
+
+        $this->artisan('subscriptions:renew')->assertSuccessful();
+
+        expect(Payment::count())->toBe(1)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+            ->and($subscription->fresh()->auto_renew)->toBeFalse()
+            ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
+    });
+
+    it('get no renewal reminder', function () {
+        Mail::fake();
+        $user = User::factory()->withVerifiedEmail()->create(['subscription_plan' => SubscriptionPlan::Monthly]);
+        paidSubscription(endsAt: '2026-10-21 12:00', user: $user);
+        $user->delete();
+
+        $this->artisan('subscriptions:remind-renewals')->assertSuccessful();
+
+        Mail::assertNothingQueued();
+    });
+
+    it('can still be refunded', function () {
+        [$user, $subscription, $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['paid_at' => now()->subDay()]);
+        $user->delete();
+
+        $this->artisan('payments:refund', ['payment' => $payment->id, '--force' => true])->assertSuccessful();
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::Refunded)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Cancelled);
+    });
+});
+
 describe('renewal reminders', function () {
     it('queues the reminder in the language of the user', function () {
         Mail::fake();

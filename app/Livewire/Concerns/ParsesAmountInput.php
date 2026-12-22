@@ -14,7 +14,7 @@ trait ParsesAmountInput
     public function updatedAmountDisplay(string $value): void
     {
         $normalized = str_replace(',', '.', $value);
-        $normalized = preg_replace('/[^\d.]/', '', $normalized);
+        $normalized = (string) preg_replace('/[^\d.]/', '', $normalized);
 
         $parts = explode('.', $normalized, 2);
         $integer = ltrim($parts[0], '0') ?: '';

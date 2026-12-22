@@ -49,7 +49,7 @@ class InflationService implements InflationServiceInterface
         return [
             'from' => $rows->first()?->period,
             'to' => $rows->last()?->period,
-            'values' => $rows->map(fn (CpiValue $row) => (float) $row->value / 100.0)->all(),
+            'values' => array_values($rows->map(fn (CpiValue $row) => (float) $row->value / 100.0)->all()),
         ];
     }
 
@@ -132,6 +132,8 @@ class InflationService implements InflationServiceInterface
 
                 return $broadest->avg(fn (CpiCategory $cpi) => $this->getCurrentCategoryCpi($cpi->code));
             })
+            ->filter(fn (float|int|null $rate) => $rate !== null)
+            ->map(fn (float|int $rate) => (float) $rate)
             ->all();
     }
 

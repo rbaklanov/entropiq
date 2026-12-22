@@ -66,7 +66,7 @@ class WeeklyDigestMail extends Mailable implements ShouldQueueAfterCommit
         $topCategories = $spending
             ->groupBy('category_id')
             ->map(fn ($group) => [
-                'name' => $group->first()->category->localizedName(),
+                'name' => $group->firstOrFail()->category->localizedName(),
                 'total' => $group->sum('amount'),
             ])
             ->sortByDesc('total')

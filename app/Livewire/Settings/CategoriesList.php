@@ -3,6 +3,7 @@
 namespace App\Livewire\Settings;
 
 use App\Contracts\SubscriptionServiceInterface;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Models\Category;
 use App\Services\SubscriptionService;
 use Illuminate\Support\Collection;
@@ -13,9 +14,11 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class CategoriesList extends Component
 {
+    use InteractsWithCurrentUser;
+
     public function render(SubscriptionServiceInterface $subscriptions): View
     {
-        $user = auth()->user();
+        $user = $this->currentUser();
 
         /** @var Collection<int, Category> $categories */
         $categories = Category::ownedBy($user->id)

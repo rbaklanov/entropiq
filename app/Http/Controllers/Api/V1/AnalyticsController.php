@@ -27,7 +27,7 @@ class AnalyticsController extends Controller
 
         return response()->json([
             'data' => $this->analyticsService->getExpensesByCategory(
-                $request->user()->id,
+                $this->currentUser($request)->id,
                 $from,
                 $to,
             ),
@@ -48,7 +48,7 @@ class AnalyticsController extends Controller
 
         return response()->json([
             'data' => $this->analyticsService->getBalanceDynamics(
-                $request->user()->id,
+                $this->currentUser($request)->id,
                 $from,
                 $to,
                 $granularity,
@@ -68,7 +68,7 @@ class AnalyticsController extends Controller
 
         return response()->json([
             'data' => $this->analyticsService->getPersonalInflationBreakdown(
-                $request->user()->id,
+                $this->currentUser($request)->id,
                 $from,
                 $to,
             ),
@@ -87,7 +87,7 @@ class AnalyticsController extends Controller
 
         return response()->json([
             'data' => $this->analyticsService->getTrends(
-                $request->user()->id,
+                $this->currentUser($request)->id,
                 $from,
                 $to,
             ),
@@ -106,7 +106,7 @@ class AnalyticsController extends Controller
         ]);
 
         [$from, $to] = $this->resolvePeriod($request);
-        $userId = $request->user()->id;
+        $userId = $this->currentUser($request)->id;
 
         return response()->json([
             'expenses_by_category' => $this->analyticsService->getExpensesByCategory($userId, $from, $to),
@@ -125,7 +125,7 @@ class AnalyticsController extends Controller
         $from = Carbon::parse($request->input('from', now()->startOfMonth()->toDateString()));
         $to = Carbon::parse($request->input('to', now()->endOfMonth()->toDateString()));
 
-        if (! $this->subscriptionService->canViewPeriod($request->user(), $from)) {
+        if (! $this->subscriptionService->canViewPeriod($this->currentUser($request), $from)) {
             abort(403, __('subscription.period_limit'));
         }
 

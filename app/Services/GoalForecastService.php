@@ -79,7 +79,7 @@ class GoalForecastService implements GoalForecastServiceInterface
      * inflation and contributions as the base run and can only reach the goal earlier.
      *
      * @param  list<float>  $inflationIndices
-     * @param  list<int>  $contributions
+     * @param  non-empty-list<int>  $contributions
      * @return list<?int>
      */
     private function simulate(
@@ -175,6 +175,8 @@ class GoalForecastService implements GoalForecastServiceInterface
     /**
      * A deadline of today or earlier cannot be met by a future monthly contribution,
      * and monthsUntil() would still count it as one month away.
+     *
+     * @phpstan-assert-if-true !null $goal->target_date
      */
     private function hasUpcomingTargetDate(Goal $goal): bool
     {

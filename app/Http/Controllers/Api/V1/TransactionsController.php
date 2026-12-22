@@ -23,7 +23,7 @@ class TransactionsController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $user = $request->user();
+        $user = $this->currentUser($request);
 
         $filters = $request->only(['type', 'category_id', 'from', 'to', 'search']);
 
@@ -39,14 +39,14 @@ class TransactionsController extends Controller
 
     public function store(StoreTransactionRequest $request): TransactionResource|JsonResponse
     {
-        if (! $this->subscriptionService->canAddTransaction($request->user())) {
+        if (! $this->subscriptionService->canAddTransaction($this->currentUser($request))) {
             return response()->json([
                 'message' => __('subscription.premium_required'),
                 'upgrade_url' => route('settings.subscription'),
             ], 403);
         }
 
-        $transaction = $request->user()
+        $transaction = $this->currentUser($request)
             ->transactions()
             ->create($request->validated());
 
@@ -57,7 +57,7 @@ class TransactionsController extends Controller
 
     public function show(Request $request, Transaction $transaction): TransactionResource
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
+        abort_unless($transaction->user_id === $this->currentUser($request)->id, 403);
 
         $transaction->load('category');
 
@@ -66,7 +66,7 @@ class TransactionsController extends Controller
 
     public function update(UpdateTransactionRequest $request, Transaction $transaction): TransactionResource
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
+        abort_unless($transaction->user_id === $this->currentUser($request)->id, 403);
 
         $transaction->update($request->validated());
         $transaction->load('category');
@@ -76,7 +76,7 @@ class TransactionsController extends Controller
 
     public function destroy(Request $request, Transaction $transaction): JsonResponse
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
+        abort_unless($transaction->user_id === $this->currentUser($request)->id, 403);
 
         $transaction->delete();
 
@@ -85,7 +85,7 @@ class TransactionsController extends Controller
 
     public function summary(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $user = $this->currentUser($request);
 
         $from = Carbon::parse($request->input('from', now()->startOfMonth()->toDateString()));
         $to = Carbon::parse($request->input('to', now()->endOfMonth()->toDateString()));

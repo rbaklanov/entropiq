@@ -6,6 +6,7 @@ use App\Actions\DeleteTransaction;
 use App\Contracts\RecurringServiceInterface;
 use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\RecurringInterval;
+use App\Livewire\Concerns\InteractsWithCurrentUser;
 use App\Livewire\Concerns\ParsesAmountInput;
 use App\Models\Category;
 use App\Models\Transaction;
@@ -17,6 +18,7 @@ use Livewire\Component;
 #[Layout('components.layouts.app')]
 class TransactionForm extends Component
 {
+    use InteractsWithCurrentUser;
     use ParsesAmountInput;
 
     public ?int $transactionId = null;
@@ -45,7 +47,7 @@ class TransactionForm extends Component
 
         if ($transaction) {
             $existing = Transaction::findOrFail($transaction);
-            abort_unless($existing->user_id === auth()->id(), 403);
+            abort_unless($existing->user_id === $this->currentUser()->id, 403);
 
             $this->transactionId = $existing->id;
             $this->type = $existing->type->value;
@@ -76,7 +78,7 @@ class TransactionForm extends Component
         return [
             'type' => ['required'],
             'amount' => ['required', 'integer', 'min:1'],
-            'categoryId' => ['required', Category::availableRule(auth()->id(), $this->type)],
+            'categoryId' => ['required', Category::availableRule($this->currentUser()->id, $this->type)],
             'date' => ['required', 'date'],
         ];
     }
@@ -113,7 +115,7 @@ class TransactionForm extends Component
         if (! $this->transactionId) {
             $subscriptionService = app(SubscriptionServiceInterface::class);
 
-            if (! $subscriptionService->canAddTransaction(auth()->user())) {
+            if (! $subscriptionService->canAddTransaction($this->currentUser())) {
                 session()->flash('error', __('subscription.premium_required'));
                 $this->redirectRoute('transactions.index');
 
@@ -123,7 +125,7 @@ class TransactionForm extends Component
 
         if ($this->transactionId) {
             $transaction = Transaction::findOrFail($this->transactionId);
-            abort_unless($transaction->user_id === auth()->id(), 403);
+            abort_unless($transaction->user_id === $this->currentUser()->id, 403);
             $transaction->update($data);
 
             session()->flash('success', __('transactions.updated'));
@@ -148,12 +150,12 @@ class TransactionForm extends Component
     private function createTransaction(array $data): void
     {
         if (! $this->isRecurring) {
-            Transaction::create([...$data, 'user_id' => auth()->id()]);
+            Transaction::create([...$data, 'user_id' => $this->currentUser()->id]);
 
             return;
         }
 
-        app(RecurringServiceInterface::class)->startRuleFromTransaction(auth()->user(), [
+        app(RecurringServiceInterface::class)->startRuleFromTransaction($this->currentUser(), [
             'type' => $data['type'],
             'amount' => $data['amount'],
             'category_id' => $data['category_id'],
@@ -169,7 +171,7 @@ class TransactionForm extends Component
             return;
         }
 
-        abort_unless($deleteTransaction->execute(auth()->user(), $this->transactionId), 404);
+        abort_unless($deleteTransaction->execute($this->currentUser(), $this->transactionId), 404);
 
         session()->flash('success', __('transactions.deleted'));
         $this->redirectRoute('transactions.index');
@@ -178,7 +180,7 @@ class TransactionForm extends Component
     /** @return Collection<int, Category> */
     private function getCategories(): Collection
     {
-        return Category::forPicker(auth()->id(), $this->type);
+        return Category::forPicker($this->currentUser()->id, $this->type);
     }
 
     public function render(): View
@@ -187,7 +189,7 @@ class TransactionForm extends Component
             'categories' => $this->getCategories(),
             'intervals' => RecurringInterval::cases(),
             'isEditing' => $this->transactionId !== null,
-            'canCreateCategory' => app(SubscriptionServiceInterface::class)->canCreateCategory(auth()->user()),
+            'canCreateCategory' => app(SubscriptionServiceInterface::class)->canCreateCategory($this->currentUser()),
         ]);
     }
 }

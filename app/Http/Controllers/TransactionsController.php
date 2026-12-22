@@ -21,7 +21,7 @@ class TransactionsController extends Controller
 
     public function index(Request $request): View
     {
-        $user = $request->user();
+        $user = $this->currentUser($request);
 
         $filters = $request->only(['type', 'category_id', 'from', 'to', 'search']);
 
@@ -47,13 +47,13 @@ class TransactionsController extends Controller
 
     public function store(StoreTransactionRequest $request): RedirectResponse
     {
-        if (! $this->subscriptionService->canAddTransaction($request->user())) {
+        if (! $this->subscriptionService->canAddTransaction($this->currentUser($request))) {
             return redirect()
                 ->route('transactions.index')
                 ->with('error', __('subscription.premium_required'));
         }
 
-        $request->user()->transactions()->create($request->validated());
+        $this->currentUser($request)->transactions()->create($request->validated());
 
         return redirect()
             ->route('transactions.index')
@@ -93,6 +93,6 @@ class TransactionsController extends Controller
 
     private function authorizeTransaction(Request $request, Transaction $transaction): void
     {
-        abort_unless($transaction->user_id === $request->user()->id, 403);
+        abort_unless($transaction->user_id === $this->currentUser($request)->id, 403);
     }
 }
