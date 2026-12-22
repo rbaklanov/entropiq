@@ -586,6 +586,42 @@ describe('renewal charge started before the buyer opted out', function () {
             ->and($user->fresh()->isPremium())->toBeTrue();
     });
 
+    it('keeps auto renewal of a newer subscription when a late opted out charge is refunded', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+        $this->travel(SubscriptionRenewalService::PENDING_GRACE_HOURS)->hours();
+        app(SubscriptionRenewalService::class)->processDue();
+        [, $newSubscription] = paidSubscription(endsAt: '2026-12-21 12:00', user: $user->fresh());
+
+        $this->post('/payments/robokassa/result', robokassaResult($renewal))->assertOk();
+
+        expect($renewal->fresh()->status)->toBe(PaymentStatus::RefundPending)
+            ->and($newSubscription->fresh()->auto_renew)->toBeTrue()
+            ->and($newSubscription->fresh()->status)->toBe(SubscriptionStatus::Active);
+    });
+
+    it('alerts the admin when the refund fails with an unexpected error', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Completed));
+        $this->app->bind(RefundPayment::class, fn () => throw new RuntimeException('unexpected'));
+        [, $subscription, $renewal] = pendingRenewal();
+        $subscription->update(['auto_renew' => false]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Completed);
+
+        Mail::assertSent(RenewalAfterOptOutMail::class, fn (RenewalAfterOptOutMail $mail) => ! $mail->refunded);
+    });
+
+    it('does not promise a refund while recurring payments are off and the buyer did not opt out', function () {
+        config()->set('services.payments.recurring', false);
+        [$user] = pendingRenewal();
+
+        Livewire::actingAs($user)->test(SubscriptionPage::class)
+            ->assertDontSee(__('payments.pending_renewal_note_off'))
+            ->assertDontSee(__('payments.pending_renewal_note'));
+    });
+
     it('tells the buyer on the subscription page that a started charge will be refunded', function () {
         [$user, $subscription] = pendingRenewal();
 

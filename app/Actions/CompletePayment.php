@@ -7,13 +7,12 @@ use App\Contracts\SubscriptionServiceInterface;
 use App\Enums\PaymentStatus;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
-use App\Exceptions\PaymentGatewayException;
 use App\Mail\RenewalAfterOptOutMail;
 use App\Models\Payment;
 use App\Models\Subscription;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use InvalidArgumentException;
+use Throwable;
 
 class CompletePayment
 {
@@ -84,14 +83,17 @@ class CompletePayment
     /**
      * RefundPayment is resolved here, not injected: it needs the payment gateway, and the fake gateway completes
      * payments through this class, so constructor injection would loop forever.
+     *
+     * Any failure is caught: the payment is already completed, so a repeated notification would not try again,
+     * and the admin mail is the only way the refund gets done by hand.
      */
     private function refundAfterOptOut(Payment $payment): Payment
     {
         $refunded = true;
 
         try {
-            $payment = app(RefundPayment::class)->execute($payment, $payment->amount);
-        } catch (InvalidArgumentException|PaymentGatewayException $exception) {
+            $payment = app(RefundPayment::class)->execute($payment, $payment->amount, disableAutoRenew: false);
+        } catch (Throwable $exception) {
             $refunded = false;
 
             Log::warning('Refund of a renewal charged after opt out failed', [
