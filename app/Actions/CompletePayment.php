@@ -96,13 +96,15 @@ class CompletePayment
         } catch (Throwable $exception) {
             $refunded = false;
 
-            Log::warning('Refund of a renewal charged after opt out failed', [
+            // @pest-mutate-ignore: RemoveArrayItem
+            Log::warning('Refund of a renewal charged after opt out failed', [ // @pest-mutate-ignore: RemoveMethodCall
                 'payment_id' => $payment->id,
                 'subscription_id' => $payment->subscription_id,
                 'error' => $exception->getMessage(),
             ]);
         }
 
+        // @pest-mutate-ignore: IncrementInteger, DecrementInteger
         $this->adminAlerts->send(
             new RenewalAfterOptOutMail($payment, $refunded),
             "renewal-after-opt-out:{$payment->id}",

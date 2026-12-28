@@ -24,6 +24,8 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+mutates(CompletePayment::class, SubscriptionRenewalService::class, RefundPayment::class, SyncRefundState::class);
+
 beforeEach(function () {
     config()->set('services.payments.driver', 'fake');
     config()->set('services.payments.recurring', true);
@@ -341,6 +343,38 @@ describe('renewal of ended subscriptions', function () {
         expect($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
             ->and(Payment::count())->toBe(1);
     });
+
+    it('expires without a new charge when the renewal of this period was declined', function () {
+        [$user, $subscription, $parent] = paidSubscription();
+        Payment::factory()->for($user)->create([
+            'subscription_id' => $subscription->id,
+            'parent_payment_id' => $parent->id,
+            'amount' => 9900,
+            'status' => PaymentStatus::Failed,
+            'paid_at' => null,
+            'created_at' => now()->subHour(),
+        ]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and(Payment::count())->toBe(2)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired);
+    });
+
+    it('creates the renewal charge with the plan and price of the subscription', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Pending));
+        [, $subscription, $parent] = paidSubscription();
+        $subscription->update(['plan' => SubscriptionPlan::Yearly, 'price' => 99000]);
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 1, 'expired' => 0, 'waiting' => 0]);
+
+        $renewal = Payment::where('parent_payment_id', $parent->id)->sole();
+
+        expect($renewal->plan)->toBe(SubscriptionPlan::Yearly)
+            ->and($renewal->amount)->toBe(99000)
+            ->and($renewal->currency_code)->toBe('RUB')
+            ->and($renewal->provider)->toBe('robokassa')
+            ->and($renewal->status)->toBe(PaymentStatus::Pending);
+    });
 });
 
 describe('while recurring payments are off', function () {
@@ -356,6 +390,13 @@ describe('while recurring payments are off', function () {
         expect($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
             ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free)
             ->and(Payment::count())->toBe(1);
+    });
+
+    it('reports that no reminders were sent', function () {
+        Mail::fake();
+        paidSubscription(endsAt: '2026-10-21 12:00', user: User::factory()->withVerifiedEmail('buyer@example.com')->create());
+
+        expect(app(SubscriptionRenewalService::class)->sendReminders())->toBe(0);
     });
 
     it('sends no renewal reminders', function () {
@@ -497,6 +538,17 @@ describe('renewal charge started before the buyer opted out', function () {
             ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Free);
 
         Mail::assertNothingSent();
+    });
+
+    it('turns off auto renewal of a deleted account when the provider declines the started charge', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayReporting(PaymentStatus::Failed));
+        [$user, $subscription, $renewal] = pendingRenewal();
+        $user->delete();
+
+        expect(app(SubscriptionRenewalService::class)->processDue())->toBe(['charged' => 0, 'expired' => 1, 'waiting' => 0])
+            ->and($renewal->fresh()->status)->toBe(PaymentStatus::Failed)
+            ->and($subscription->fresh()->status)->toBe(SubscriptionStatus::Expired)
+            ->and($subscription->fresh()->auto_renew)->toBeFalse();
     });
 
     it('gives up after the grace period when auto renewal is turned off', function () {
@@ -686,6 +738,14 @@ describe('renewal reminders', function () {
 
         expect($html)->toContain('99 ₽')->toContain('21 октября 2026');
     });
+
+    it('counts only the reminders it sent', function () {
+        Mail::fake();
+        paidSubscription(endsAt: '2026-10-21 12:00', user: User::factory()->withVerifiedEmail('a@example.com')->create());
+        paidSubscription(endsAt: '2026-10-21 12:00', user: User::factory()->create(['email' => 'c@example.com', 'email_verified_at' => null]));
+
+        expect(app(SubscriptionRenewalService::class)->sendReminders())->toBe(1);
+    });
 });
 
 describe('refund amount under the offer', function () {
@@ -716,6 +776,67 @@ describe('refund amount under the offer', function () {
         $payment->update(['paid_at' => '2026-09-10 12:00']);
 
         expect(app(RefundPayment::class)->refundableAmount($payment))->toBe(0);
+    });
+
+    it('refunds what is left after a partial refund', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['paid_at' => now()->subDay(), 'refunded_amount' => 5050]);
+
+        expect(app(RefundPayment::class)->refundableAmount($payment))->toBe(4850);
+    });
+
+    it('refunds nothing for a payment that is not completed', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['paid_at' => now()->subDay(), 'status' => PaymentStatus::RefundPending]);
+
+        expect(app(RefundPayment::class)->refundableAmount($payment))->toBe(0);
+    });
+
+    it('counts the refund from the given moment', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['paid_at' => now()->subDay()]);
+
+        $amount = app(RefundPayment::class)->refundableAmount($payment, now()->addDays(10));
+
+        expect($amount)->toBe(intdiv(9900 * 17, 31));
+    });
+
+    it('does not count a started day as unused', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-05 05:00');
+        $payment->update(['paid_at' => '2026-10-05 05:00']);
+
+        $amount = app(RefundPayment::class)->refundableAmount($payment);
+
+        expect($amount)->toBe(intdiv(9900 * 16, 31));
+    });
+
+    it('takes the period of a yearly payment', function () {
+        [, , $payment] = paidSubscription(endsAt: '2027-10-04 12:00');
+        $payment->update(['plan' => SubscriptionPlan::Yearly, 'amount' => 99000, 'paid_at' => '2026-10-04 12:00']);
+
+        $amount = app(RefundPayment::class)->refundableAmount($payment);
+
+        expect($amount)->toBe(intdiv(99000 * 350, 365));
+    });
+
+    it('refunds nothing after 7 days for a payment without a subscription', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['subscription_id' => null, 'paid_at' => '2026-10-04 12:00']);
+
+        expect(app(RefundPayment::class)->refundableAmount($payment))->toBe(0);
+    });
+
+    it('treats a newer payment with a pending refund as the latest one', function () {
+        [$user, $subscription, $old] = paidSubscription(endsAt: '2026-11-04 12:00');
+        $old->update(['paid_at' => '2026-09-04 12:00']);
+        Payment::factory()->for($user)->create([
+            'subscription_id' => $subscription->id,
+            'amount' => 9900,
+            'paid_at' => '2026-10-04 12:00',
+            'status' => PaymentStatus::RefundPending,
+        ]);
+
+        expect(app(RefundPayment::class)->refundableAmount($old))->toBe(0);
     });
 });
 
@@ -803,6 +924,41 @@ describe('refunding a payment', function () {
 
         expect($payment->fresh()->refunded_amount)->toBe(0);
     });
+
+    it('refunds a single kopeck', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+
+        app(RefundPayment::class)->execute($payment, 1);
+
+        expect($payment->fresh()->refund_requested_amount)->toBe(1);
+    });
+
+    it('refuses an amount above what is left after a partial refund', function () {
+        [, , $payment] = paidSubscription(endsAt: '2026-11-15 12:00');
+        $payment->update(['refunded_amount' => 5050]);
+
+        expect(fn () => app(RefundPayment::class)->execute($payment, 4851))->toThrow(InvalidArgumentException::class)
+            ->and($payment->fresh()->status)->toBe(PaymentStatus::Completed);
+
+        app(RefundPayment::class)->execute($payment, 4850);
+
+        expect($payment->fresh()->refund_requested_amount)->toBe(4850);
+    });
+});
+
+describe('completing a first payment', function () {
+    it('subscribes to the plan of the payment', function () {
+        $user = User::factory()->create();
+        $payment = Payment::factory()->for($user)->pending()->create(['plan' => SubscriptionPlan::Yearly, 'amount' => 99000]);
+
+        app(CompletePayment::class)->execute($payment);
+
+        $payment->refresh();
+
+        expect($payment->status)->toBe(PaymentStatus::Completed)
+            ->and($payment->subscription->plan)->toBe(SubscriptionPlan::Yearly)
+            ->and($user->fresh()->subscription_plan)->toBe(SubscriptionPlan::Yearly);
+    });
 });
 
 describe('checking pending refunds', function () {
@@ -835,6 +991,17 @@ describe('checking pending refunds', function () {
             && $mail->hasTo('admin@example.test'));
     });
 
+    it('does not alert about a processing refund without a request time', function () {
+        $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Processing));
+        [, , $payment] = pendingRefund();
+        $payment->update(['refund_requested_at' => null]);
+
+        $this->artisan('payments:sync-refunds')->assertSuccessful();
+
+        expect($payment->fresh()->status)->toBe(PaymentStatus::RefundPending);
+        Mail::assertNothingOutgoing();
+    });
+
     it('restores a cancelled refund, keeps Premium and alerts the administrator', function () {
         $this->app->instance(PaymentGatewayInterface::class, gatewayWithRefundState(RefundState::Canceled));
         [$user, , $payment] = pendingRefund(amount: 5050);
@@ -846,6 +1013,7 @@ describe('checking pending refunds', function () {
         expect($payment->status)->toBe(PaymentStatus::Completed)
             ->and($payment->refunded_amount)->toBe(0)
             ->and($payment->refund_requested_amount)->toBeNull()
+            ->and($payment->refund_requested_at)->toBeNull()
             ->and($user->fresh()->isPremium())->toBeTrue();
         Mail::assertSent(RefundAttentionMail::class, fn (RefundAttentionMail $mail) => $mail->cancelled && $mail->amount === 5050);
     });

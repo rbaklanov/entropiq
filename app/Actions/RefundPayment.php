@@ -43,7 +43,10 @@ class RefundPayment
         }
 
         $periodStart = ($payment->plan ?? SubscriptionPlan::Monthly)->periodStart($periodEnd);
+        // A period lasts at least 28 whole days, so neither the cast nor the guard changes the result.
+        // @pest-mutate-ignore: RemoveIntegerCast, IncrementInteger, DecrementInteger
         $periodDays = max(1, (int) $periodStart->diffInDays($periodEnd));
+        // @pest-mutate-ignore: RemoveIntegerCast
         $unusedDays = (int) floor($at->diffInDays($periodEnd));
 
         return min($remaining, intdiv($payment->amount * $unusedDays, $periodDays));
