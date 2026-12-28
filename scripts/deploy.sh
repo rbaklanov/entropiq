@@ -50,6 +50,8 @@ echo "[4/6] Waiting for the container..."
 sleep 5
 
 echo "[5/6] Running post-deploy tasks..."
+# Files left by commands run as root would block www-data from writing logs and caches.
+docker exec "$APP_CONTAINER" chown -R www-data:www-data storage bootstrap/cache
 docker exec -u www-data "$APP_CONTAINER" php artisan migrate --force
 docker exec -u www-data "$APP_CONTAINER" php artisan config:cache
 docker exec -u www-data "$APP_CONTAINER" php artisan route:cache

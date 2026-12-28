@@ -11,11 +11,13 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // schedule:run itself logs only "Running ... DONE", so the summaries of payment commands go to their own file.
+// A failed header write is only reported: an exception in a before callback would skip the command itself.
+// The output redirect still needs the file writable by www-data, which deploy.sh keeps by chown.
 $logSubscriptionOutput = function (Event $event, string $command): Event {
     $path = storage_path('logs/subscriptions.log');
 
     return $event
-        ->before(fn () => File::append($path, '['.now()->toDateTimeString()."] {$command}".PHP_EOL))
+        ->before(fn () => rescue(fn () => File::append($path, '['.now()->toDateTimeString()."] {$command}".PHP_EOL)))
         ->appendOutputTo($path);
 };
 

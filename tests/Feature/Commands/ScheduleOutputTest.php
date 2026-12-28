@@ -32,6 +32,16 @@ describe('scheduled payment commands', function () {
         scheduledEvent('subscriptions:renew')->callBeforeCallbacks(app());
     });
 
+    it('still runs the command when the header cannot be written', function () {
+        File::shouldReceive('append')->once()->andThrow(new ErrorException('Permission denied'));
+
+        $event = scheduledEvent('subscriptions:renew');
+
+        $event->callBeforeCallbacks(app());
+
+        expect($event->exitCode)->toBeNull();
+    });
+
     it('keeps the output of other commands out of the subscriptions log', function () {
         expect(scheduledEvent('cpi:sync')->output)->not->toBe(storage_path('logs/subscriptions.log'));
     });
