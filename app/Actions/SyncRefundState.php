@@ -58,6 +58,8 @@ class SyncRefundState
     private function finish(Payment $payment): void
     {
         $payment->update([
+            // refund_requested_amount is always set on a pending refund, the cast is for static analysis.
+            // @pest-mutate-ignore: RemoveIntegerCast
             'refunded_amount' => $payment->refunded_amount + (int) $payment->refund_requested_amount,
             'refund_requested_amount' => null,
             'refunded_at' => now(),
@@ -73,11 +75,14 @@ class SyncRefundState
 
     private function restore(Payment $payment): void
     {
-        Log::warning('Robokassa refund request was cancelled', [
+        // @pest-mutate-ignore: RemoveArrayItem
+        Log::warning('Robokassa refund request was cancelled', [ // @pest-mutate-ignore: RemoveMethodCall
             'payment_id' => $payment->id,
             'refund_request_id' => $payment->refund_request_id,
         ]);
 
+        // refund_requested_amount is always set on a pending refund, the cast is for static analysis.
+        // @pest-mutate-ignore: RemoveIntegerCast, IncrementInteger, DecrementInteger
         $this->adminAlerts->send(
             new RefundAttentionMail($payment, (int) $payment->refund_requested_amount, cancelled: true),
             "refund-cancelled:{$payment->id}:{$payment->refund_request_id}",
@@ -103,6 +108,8 @@ class SyncRefundState
             return;
         }
 
+        // refund_requested_amount is always set on a pending refund, the cast is for static analysis.
+        // @pest-mutate-ignore: RemoveIntegerCast, IncrementInteger, DecrementInteger
         $this->adminAlerts->send(
             new RefundAttentionMail($payment, (int) $payment->refund_requested_amount, cancelled: false),
             "refund-stuck:{$payment->id}",

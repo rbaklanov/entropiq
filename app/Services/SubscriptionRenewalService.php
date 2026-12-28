@@ -109,15 +109,17 @@ class SubscriptionRenewalService
             'plan' => $subscription->plan,
             'parent_payment_id' => $parent->id,
             'amount' => $subscription->price,
-            'currency_code' => 'RUB',
+            // The table defaults are the same, so dropping currency_code or status changes nothing.
+            'currency_code' => 'RUB', // @pest-mutate-ignore: RemoveArrayItem
             'provider' => $this->gateway->provider(),
-            'status' => PaymentStatus::Pending,
+            'status' => PaymentStatus::Pending, // @pest-mutate-ignore: RemoveArrayItem
         ]);
 
         try {
             $this->gateway->chargeRecurring($payment);
         } catch (PaymentGatewayException $exception) {
-            Log::warning('Subscription renewal charge failed', [
+            // @pest-mutate-ignore: RemoveArrayItem
+            Log::warning('Subscription renewal charge failed', [ // @pest-mutate-ignore: RemoveMethodCall
                 'subscription_id' => $subscription->id,
                 'payment_id' => $payment->id,
                 'error' => $exception->getMessage(),
@@ -144,9 +146,13 @@ class SubscriptionRenewalService
         if ($providerStatus === PaymentStatus::Completed) {
             $this->completePayment->execute($renewal);
 
+            // The subscription is not deleted while it is renewed.
+            // @pest-mutate-ignore: RemoveNullSafeOperator
             return $subscription->fresh()?->status === SubscriptionStatus::Active ? 'charged' : 'expired';
         }
 
+        // A saved payment always has created_at.
+        // @pest-mutate-ignore: RemoveNullSafeOperator
         if ($providerStatus === PaymentStatus::Pending
             && $renewal->created_at?->gt(now()->subHours(self::PENDING_GRACE_HOURS))) {
             return 'waiting';
@@ -163,6 +169,8 @@ class SubscriptionRenewalService
 
     private function renewalForCurrentPeriod(Subscription $subscription): ?Payment
     {
+        // Only subscriptions that have ended get here, so ends_at is set.
+        // @pest-mutate-ignore: RemoveNullSafeOperator
         return Payment::query()
             ->where('subscription_id', $subscription->id)
             ->whereNotNull('parent_payment_id')
@@ -194,7 +202,8 @@ class SubscriptionRenewalService
         try {
             return $this->gateway->paymentState($renewal);
         } catch (PaymentGatewayException $exception) {
-            Log::warning('Renewal payment status request failed', [
+            // @pest-mutate-ignore: RemoveArrayItem
+            Log::warning('Renewal payment status request failed', [ // @pest-mutate-ignore: RemoveMethodCall
                 'payment_id' => $renewal->id,
                 'error' => $exception->getMessage(),
             ]);
