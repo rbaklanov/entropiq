@@ -8,6 +8,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Livewire\Features\SupportFileUploads\MissingFileUploadsTraitException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -38,6 +39,6 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // Vulnerability scanners probe Livewire components with file uploads; Livewire refuses them, the log only gets noise.
-        $exceptions->dontReport(MissingFileUploadsTraitException::class);
+        // Vulnerability scanners probe Livewire components with file uploads. Livewire refuses them; answer 400 instead of 500 and keep them out of the log.
+        $exceptions->map(MissingFileUploadsTraitException::class, fn (MissingFileUploadsTraitException $e) => new HttpException(400, previous: $e));
     })->create();
