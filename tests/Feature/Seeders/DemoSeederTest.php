@@ -282,3 +282,43 @@ describe('DemoSeeder history', function () {
         expect(demoUser()->recurringRules->every(fn ($rule) => $rule->next_run_at->isFuture()))->toBeTrue();
     });
 });
+
+describe('DemoSeeder recurring rules and own categories', function () {
+    beforeEach(function () {
+        $this->travelTo(Carbon::parse('2026-12-28 12:00:00'));
+        $this->seed(CategorySeeder::class);
+        $this->seed(DemoSeeder::class);
+    });
+
+    it('stores the day of month of every recurring rule', function () {
+        $rules = demoUser()->recurringRules()->orderBy('anchor_day')->get();
+
+        expect($rules->pluck('anchor_day')->all())->toBe([5, 7, 15])
+            ->and($rules->every(fn ($rule) => $rule->next_run_at->day === $rule->anchor_day))->toBeTrue();
+    });
+
+    it('creates own categories inside system ones and moves matching expenses there', function () {
+        $own = demoUser()->categories()->with('parent')->withCount('transactions')->orderBy('name->ru')->get();
+
+        expect($own->map(fn (Category $c) => [$c->name['ru'], $c->parent?->name['ru']])->all())->toBe([
+            ['Английский', 'Образование'],
+            ['Корм для кота', 'Домашние животные'],
+            ['Стриминг', 'Подписки'],
+        ])
+            ->and($own->every(fn (Category $c) => ! $c->is_system && $c->type === TransactionType::Expense && $c->transactions_count > 0))->toBeTrue()
+            ->and(Transaction::where('comment', 'Курс английского')->whereNot('category_id', $own[0]->id)->exists())->toBeFalse()
+            ->and(Transaction::where('comment', 'Облачное хранилище')->first()?->category?->is_system)->toBeTrue();
+    });
+
+    it('keeps own categories between runs and removes the ones added by visitors', function () {
+        $user = demoUser();
+        $ids = $user->categories()->orderBy('id')->pluck('id')->all();
+        $visitor = Category::factory()->ownedBy($user, Category::system()->where('name->ru', 'Продукты')->firstOrFail())->create();
+        Transaction::factory()->for($user)->create(['category_id' => $visitor->id]);
+
+        $this->seed(DemoSeeder::class);
+
+        expect($user->categories()->orderBy('id')->pluck('id')->all())->toBe($ids)
+            ->and(Category::find($visitor->id))->toBeNull();
+    });
+});

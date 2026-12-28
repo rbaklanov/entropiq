@@ -39,6 +39,21 @@ class DemoSeeder extends Seeder
 
     private const DINING_GROWTH = 1.35;
 
+    /**
+     * Own categories of the demo account: name, icon, system parent and the comments of the
+     * monthly expenses that go into it instead of the parent.
+     *
+     * @var list<array{name: string, icon: string, parent: string, comments: list<string>}>
+     */
+    private const OWN_CATEGORIES = [
+        ['name' => 'Стриминг', 'icon' => '🎮', 'parent' => 'Подписки', 'comments' => ['Яндекс Плюс', 'Музыка']],
+        ['name' => 'Корм для кота', 'icon' => '🐾', 'parent' => 'Домашние животные', 'comments' => ['Корм для кота']],
+        ['name' => 'Английский', 'icon' => '📚', 'parent' => 'Образование', 'comments' => ['Курс английского']],
+    ];
+
+    /** @var array<string, Category> own category by the comment of the expenses it holds */
+    private array $ownCategories = [];
+
     public function run(): void
     {
         DB::transaction(function () {
@@ -49,6 +64,7 @@ class DemoSeeder extends Seeder
             $this->clear($user);
 
             $categories = $this->getCategories();
+            $this->ownCategories = $this->seedOwnCategories($user, $categories['expense']);
             $transactionCount = $this->seedTransactions($user, $categories);
 
             $months = self::HISTORY_MONTHS;
@@ -103,6 +119,49 @@ class DemoSeeder extends Seeder
         $user->recurringRules()->delete();
         $user->transactions()->delete();
         $user->aiAdvices()->delete();
+    }
+
+    /**
+     * Kept between runs, so the history keeps the same category ids. Own categories made
+     * in the demo account by visitors are removed.
+     *
+     * @param  array<string, Category>  $expenseCategories
+     * @return array<string, Category>
+     */
+    private function seedOwnCategories(User $user, array $expenseCategories): array
+    {
+        $byComment = [];
+        $keep = [];
+
+        foreach (self::OWN_CATEGORIES as $data) {
+            $parent = $expenseCategories[$data['parent']] ?? null;
+
+            if (! $parent) {
+                continue;
+            }
+
+            $category = Category::updateOrCreate(
+                ['user_id' => $user->id, 'is_system' => false, 'name->ru' => $data['name']],
+                [
+                    'name' => ['ru' => $data['name'], 'en' => $data['name']],
+                    'type' => $parent->type,
+                    'icon' => $data['icon'],
+                    'is_savings' => $parent->is_savings,
+                    'parent_id' => $parent->id,
+                    'sort_order' => 0,
+                ],
+            );
+
+            $keep[] = $category->id;
+
+            foreach ($data['comments'] as $comment) {
+                $byComment[$comment] = $category;
+            }
+        }
+
+        Category::where('user_id', $user->id)->where('is_system', false)->whereNotIn('id', $keep)->delete();
+
+        return $byComment;
     }
 
     /**
@@ -200,7 +259,7 @@ class DemoSeeder extends Seeder
                 $amount = $this->priceIn($month, $config['amount'], $key, $config['variance'] ?? 8);
                 $comment = $config['comments'][$i % count($config['comments'])];
 
-                $this->createTransaction($user, $category, TransactionType::Expense, $amount, $date, $comment);
+                $this->createTransaction($user, $this->ownCategories[$comment ?? ''] ?? $category, TransactionType::Expense, $amount, $date, $comment);
             }
         }
 
@@ -396,6 +455,7 @@ class DemoSeeder extends Seeder
                 'currency_code' => 'RUB',
                 'comment' => $comment,
                 'interval' => RecurringInterval::Monthly,
+                'anchor_day' => $day,
                 'next_run_at' => $nextRun->gt(Carbon::today()) ? $nextRun : $nextRun->addMonth(),
                 'is_active' => true,
             ]);
