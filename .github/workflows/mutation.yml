@@ -173,4 +173,4 @@ jobs:
         run: php artisan migrate --force
 
       - name: Run mutation tests
-        run: ./vendor/bin/pest --mutate --parallel --min=90 --class='App\Actions\CompletePayment,App\Actions\RefundPayment,App\Actions\SyncRefundState,App\Services\SubscriptionRenewalService'
+        run: ./vendor/bin/pest --mutate --parallel --min=92 --class='App\Actions\CompletePayment,App\Actions\RefundPayment,App\Actions\SyncRefundState,App\Services\SubscriptionRenewalService'
