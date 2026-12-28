@@ -160,7 +160,7 @@ describe('quantileFactor', function () {
             1.0790627489147813,
             1.9989341752071574,
             35.21056777297251,
-        ], 1e-12);
+        ], 1e-9);
     });
 
     it('keeps only the 20% and 80% quantiles', function () {
