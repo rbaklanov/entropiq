@@ -354,6 +354,159 @@ describe('forecast', function () {
             ->toThrow(fn (GoalForecastUnavailable $e) => expect($e->reason)->toBe(GoalForecastUnavailable::GOAL_NOT_ACTIVE));
     })->with([GoalStatus::Achieved, GoalStatus::Cancelled]);
 
+    it('reaches the goal in the month the savings first cover it', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1000000,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [100000, 100000, 100000]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->additionalMonthly)->toBe(0)
+            ->and($forecast->reachedWithinHorizon)->toBe(1.0)
+            ->and($forecast->completionP10->toDateString())->toBe('2027-10-01')
+            ->and($forecast->completionP50->toDateString())->toBe('2027-10-01')
+            ->and($forecast->completionP90->toDateString())->toBe('2027-10-01');
+    });
+
+    it('moves the completion a month earlier with one extra kopeck when the target is one kopeck above the plan', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1000001,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [100000, 100000, 100000]);
+
+        expect($this->service->forecast($goal)->completionP50->toDateString())->toBe('2027-11-01')
+            ->and($this->service->forecast($goal, 1)->completionP50->toDateString())->toBe('2027-10-01');
+    });
+
+    it('counts a goal reached in the last month of the horizon', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 12000000,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [100000, 100000, 100000]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->horizonMonths)->toBe(120)
+            ->and($forecast->reachedWithinHorizon)->toBe(1.0)
+            ->and($forecast->completionP50->toDateString())->toBe('2036-12-01');
+    });
+
+    it('reaches the goal with contributions of one kopeck', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 5,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [1, 1, 1]);
+
+        expect($this->service->forecast($goal)->completionP50->toDateString())->toBe('2027-05-01');
+    });
+
+    it('is reached this month when the savings already cover the target', function () {
+        seedVaryingForecastCpi();
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1200000,
+            'current_amount' => 1200000,
+            'started_at' => '2026-08-01',
+            'target_date' => '2027-12-01',
+        ]);
+        addMonthlyContributions($goal, [100000, 100000, 100000]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->probabilityByTargetDate)->toBe(1.0)
+            ->and($forecast->reachedWithinHorizon)->toBe(1.0)
+            ->and($forecast->completionP10->toDateString())->toBe('2026-12-01')
+            ->and($forecast->completionP90->toDateString())->toBe('2026-12-01');
+    });
+
+    it('draws contributions from every month of the history', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 100000,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [100000, 0, 0]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->reachedWithinHorizon)->toBe(1.0)
+            ->and($forecast->completionP10->toDateString())->toBe('2027-01-01')
+            ->and($forecast->completionP90)->not->toBeNull();
+    });
+
+    it('keeps simulations that miss the horizon in the shares and percentiles', function () {
+        seedForecastCpi(array_fill(0, 24, 100.0));
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 4000000,
+            'current_amount' => 0,
+            'started_at' => '2026-08-01',
+            'target_date' => null,
+        ]);
+        addMonthlyContributions($goal, [100000, 0, 0]);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect($forecast->reachedWithinHorizon)->toBeGreaterThan(0.3)
+            ->and($forecast->reachedWithinHorizon)->toBeLessThan(0.7)
+            ->and($forecast->completionP10)->not->toBeNull()
+            ->and($forecast->completionP90)->toBeNull();
+    });
+
+    it('keeps the exact figures of a fixed goal and day until the model changes on purpose', function (array $contributions, string $startedAt, array $expected) {
+        seedVaryingForecastCpi();
+        $goal = Goal::factory()->for($this->user)->create([
+            'id' => 424242,
+            'target_amount' => 2400000,
+            'current_amount' => 0,
+            'started_at' => $startedAt,
+            'target_date' => '2028-10-01',
+        ]);
+        addMonthlyContributions($goal, $contributions);
+
+        $forecast = $this->service->forecast($goal);
+
+        expect([
+            'probability' => $forecast->probabilityByTargetDate,
+            'within_horizon' => $forecast->reachedWithinHorizon,
+            'p10' => $forecast->completionP10?->toDateString(),
+            'p50' => $forecast->completionP50?->toDateString(),
+            'p90' => $forecast->completionP90?->toDateString(),
+        ])->toBe($expected);
+    })->with([
+        'history' => [[0, 300000, 0, 250000, 0, 200000], '2026-05-01', [
+            'probability' => 0.51,
+            'within_horizon' => 1.0,
+            'p10' => '2028-04-01',
+            'p50' => '2028-10-01',
+            'p90' => '2029-06-01',
+        ]],
+        'plan' => [[], '2026-12-01', [
+            'probability' => 0.49,
+            'within_horizon' => 1.0,
+            'p10' => '2028-10-01',
+            'p50' => '2028-11-01',
+            'p90' => '2028-11-01',
+        ]],
+    ]);
+
     it('refuses without a year of inflation history', function () {
         seedForecastCpi(array_fill(0, 11, 100.5));
         $goal = Goal::factory()->for($this->user)->create();
