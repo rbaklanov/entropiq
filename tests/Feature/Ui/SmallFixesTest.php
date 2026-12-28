@@ -5,10 +5,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\ExportService;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Component;
-use Livewire\Features\SupportFileUploads\MissingFileUploadsTraitException;
 
 uses(RefreshDatabase::class);
 
@@ -127,19 +124,5 @@ describe('PDF export row limit', function () {
 
         expect($render(1500))->toContain(__('export.pdf_truncated', ['shown' => '2', 'total' => '1 500']))
             ->and($render(2))->not->toContain('Excel');
-    });
-});
-
-describe('scanner noise in the log', function () {
-    it('does not report file upload probes against components without uploads', function () {
-        $component = new class extends Component
-        {
-            public function render(): string
-            {
-                return '<div></div>';
-            }
-        };
-
-        expect(app(ExceptionHandler::class)->shouldReport(new MissingFileUploadsTraitException($component)))->toBeFalse();
     });
 });

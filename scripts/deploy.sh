@@ -50,13 +50,15 @@ echo "[4/6] Waiting for the container..."
 sleep 5
 
 echo "[5/6] Running post-deploy tasks..."
-docker exec "$APP_CONTAINER" php artisan migrate --force
-docker exec "$APP_CONTAINER" php artisan config:cache
-docker exec "$APP_CONTAINER" php artisan route:cache
-docker exec "$APP_CONTAINER" php artisan view:cache
-docker exec "$APP_CONTAINER" php artisan event:cache
-docker exec "$APP_CONTAINER" php artisan horizon:terminate
-docker exec "$APP_CONTAINER" php artisan pulse:restart
+# Files left by commands run as root would block www-data from writing logs and caches.
+docker exec "$APP_CONTAINER" chown -R www-data:www-data storage bootstrap/cache
+docker exec -u www-data "$APP_CONTAINER" php artisan migrate --force
+docker exec -u www-data "$APP_CONTAINER" php artisan config:cache
+docker exec -u www-data "$APP_CONTAINER" php artisan route:cache
+docker exec -u www-data "$APP_CONTAINER" php artisan view:cache
+docker exec -u www-data "$APP_CONTAINER" php artisan event:cache
+docker exec -u www-data "$APP_CONTAINER" php artisan horizon:terminate
+docker exec -u www-data "$APP_CONTAINER" php artisan pulse:restart
 
 echo "[6/6] Health check..."
 for i in $(seq 1 10); do
