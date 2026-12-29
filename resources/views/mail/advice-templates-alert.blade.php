@@ -13,7 +13,7 @@
 {{ __('advice_alert.next_step') }}
 
 ```
-grep "falling back to FakeLlmService" storage/logs/laravel.log | tail -20
-php artisan advice:stats --days=1
+docker exec entropiq-prod-app sh -c 'grep -h "GigaChat" storage/logs/laravel-*.log | tail -20'
+docker exec -u www-data entropiq-prod-app php artisan advice:stats --days=1
 ```
 </x-mail::message>

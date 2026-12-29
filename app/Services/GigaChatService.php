@@ -31,6 +31,7 @@ class GigaChatService implements LlmServiceInterface
         private readonly string $model = 'GigaChat',
         private readonly bool|string $verifySsl = true,
         private readonly float $timeout = 30.0,
+        private readonly string $baseUrl = 'https://api.giga.chat/v1',
         private ?GigaChatOAuthConnector $oauthConnector = null,
         private ?GigaChatConnector $gigachatConnector = null,
     ) {}
@@ -61,6 +62,7 @@ class GigaChatService implements LlmServiceInterface
                 accessToken: $accessToken,
                 verifySsl: $this->verifySsl,
                 timeout: $this->timeout,
+                baseUrl: $this->baseUrl,
             );
 
             $messages = $this->buildMessages($payload);

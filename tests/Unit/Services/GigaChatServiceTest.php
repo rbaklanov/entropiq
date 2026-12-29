@@ -10,12 +10,27 @@ use App\Services\FakeLlmService;
 use App\Services\GigaChatService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Saloon\Config;
+use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
+
+/**
+ * @param  list<MockResponse>  $responses
+ * @return Closure(PendingRequest): MockResponse
+ */
+function gigaChatSequence(array $responses): Closure
+{
+    return function () use (&$responses): MockResponse {
+        return array_shift($responses) ?? throw new LogicException('No more fake GigaChat responses');
+    };
+}
 
 beforeEach(function () {
     Cache::flush();
     MockClient::destroyGlobal();
+    Config::sleepUsing(fn (): null => null);
 
     $this->fallbackService = new FakeLlmService;
 
@@ -39,6 +54,7 @@ beforeEach(function () {
 
 afterEach(function () {
     MockClient::destroyGlobal();
+    Config::sleepUsing(null);
 });
 
 describe('GigaChatService', function () {
@@ -200,6 +216,127 @@ describe('GigaChatService', function () {
             ->and($result['title'])->toBe('Расходы в категории «Кафе» растут');
     });
 
+    it('retries the chat request once after a server error', function () {
+        $mockClient = MockClient::global([
+            GetAccessTokenRequest::class => $this->mockOAuthResponse,
+            ChatCompletionRequest::class => gigaChatSequence([
+                MockResponse::make('<html>502 Bad Gateway</html>', 502),
+                MockResponse::make([
+                    'choices' => [
+                        ['message' => ['content' => json_encode(['title' => 'T1', 'body' => 'B1'])]],
+                    ],
+                ], 200),
+            ]),
+        ]);
+
+        $service = new GigaChatService(
+            fallbackService: $this->fallbackService,
+            clientId: 'client-id-123',
+            clientSecret: 'client-secret-456',
+        );
+
+        $result = $service->generateAdviceText($this->payload);
+
+        expect($result['source'])->toBe(AdviceSource::Llm)
+            ->and($result['title'])->toBe('T1');
+
+        $mockClient->assertSentCount(2, ChatCompletionRequest::class);
+    });
+
+    it('falls back after the retry also gets a server error', function () {
+        Log::spy();
+
+        $mockClient = MockClient::global([
+            GetAccessTokenRequest::class => $this->mockOAuthResponse,
+            ChatCompletionRequest::class => MockResponse::make('<html>502 Bad Gateway</html>', 502),
+        ]);
+
+        $service = new GigaChatService(
+            fallbackService: $this->fallbackService,
+            clientId: 'client-id-123',
+            clientSecret: 'client-secret-456',
+        );
+
+        $result = $service->generateAdviceText($this->payload);
+
+        expect($result['source'])->toBe(AdviceSource::Template);
+
+        $mockClient->assertSentCount(2, ChatCompletionRequest::class);
+        Log::shouldHaveReceived('warning')->once()->with(
+            Mockery::pattern('/API error response/'),
+            Mockery::on(fn (array $context): bool => $context['status'] === 502),
+        );
+    });
+
+    it('does not retry the chat request after a client error', function () {
+        $mockClient = MockClient::global([
+            GetAccessTokenRequest::class => $this->mockOAuthResponse,
+            ChatCompletionRequest::class => MockResponse::make(['message' => 'Payment Required'], 402),
+        ]);
+
+        $service = new GigaChatService(
+            fallbackService: $this->fallbackService,
+            clientId: 'client-id-123',
+            clientSecret: 'client-secret-456',
+        );
+
+        $result = $service->generateAdviceText($this->payload);
+
+        expect($result['source'])->toBe(AdviceSource::Template);
+
+        $mockClient->assertSentCount(1, ChatCompletionRequest::class);
+    });
+
+    it('retries the chat request once after a connection error', function () {
+        MockClient::global([
+            GetAccessTokenRequest::class => $this->mockOAuthResponse,
+            ChatCompletionRequest::class => gigaChatSequence([
+                MockResponse::make()->throw(fn (PendingRequest $pending) => new FatalRequestException(
+                    new RuntimeException('cURL error 28: Operation timed out'),
+                    $pending,
+                )),
+                MockResponse::make([
+                    'choices' => [
+                        ['message' => ['content' => json_encode(['title' => 'T1', 'body' => 'B1'])]],
+                    ],
+                ], 200),
+            ]),
+        ]);
+
+        $service = new GigaChatService(
+            fallbackService: $this->fallbackService,
+            clientId: 'client-id-123',
+            clientSecret: 'client-secret-456',
+        );
+
+        expect($service->generateAdviceText($this->payload)['source'])->toBe(AdviceSource::Llm);
+
+    });
+
+    it('retries the OAuth request once after a server error', function () {
+        $mockClient = MockClient::global([
+            GetAccessTokenRequest::class => gigaChatSequence([
+                MockResponse::make('<html>503</html>', 503),
+                $this->mockOAuthResponse,
+            ]),
+            ChatCompletionRequest::class => MockResponse::make([
+                'choices' => [
+                    ['message' => ['content' => json_encode(['title' => 'T1', 'body' => 'B1'])]],
+                ],
+            ], 200),
+        ]);
+
+        $service = new GigaChatService(
+            fallbackService: $this->fallbackService,
+            clientId: 'client-id-123',
+            clientSecret: 'client-secret-456',
+        );
+
+        expect($service->generateAdviceText($this->payload)['source'])->toBe(AdviceSource::Llm);
+
+        $mockClient->assertSentCount(2, GetAccessTokenRequest::class);
+    });
+
     it('falls back to FakeLlmService when response cannot be parsed as advice json', function () {
         MockClient::global([
             GetAccessTokenRequest::class => $this->mockOAuthResponse,
@@ -271,6 +408,22 @@ describe('GigaChat configuration', function () {
         config(['services.gigachat.ca_bundle' => '/nonexistent/bundle.pem']);
 
         expect(gigaChatVerification())->toBeTrue();
+    });
+
+    it('sends chat requests to the configured base url', function () {
+        config(['services.gigachat.base_url' => 'https://gigachat.example.test/api/v1']);
+
+        $service = app(GigaChatService::class);
+
+        expect((new ReflectionProperty($service, 'baseUrl'))->getValue($service))->toBe('https://gigachat.example.test/api/v1');
+    });
+
+    it('uses the new GigaChat host when no base url is configured', function () {
+        config(['services.gigachat.base_url' => null]);
+
+        $service = app(GigaChatService::class);
+
+        expect((new ReflectionProperty($service, 'baseUrl'))->getValue($service))->toBe('https://api.giga.chat/v1');
     });
 
     it('passes the CA file to both connectors', function () {

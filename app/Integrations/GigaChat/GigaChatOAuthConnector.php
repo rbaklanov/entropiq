@@ -12,6 +12,13 @@ class GigaChatOAuthConnector extends Connector
 {
     use AcceptsJson;
     use HasTimeout;
+    use RetriesServerErrors;
+
+    public ?int $tries = 2;
+
+    public ?int $retryInterval = 2000;
+
+    public ?bool $throwOnMaxTries = false;
 
     protected float $connectTimeout = 10.0;
 

@@ -12,6 +12,13 @@ class GigaChatConnector extends Connector
 {
     use AcceptsJson;
     use HasTimeout;
+    use RetriesServerErrors;
+
+    public ?int $tries = 2;
+
+    public ?int $retryInterval = 2000;
+
+    public ?bool $throwOnMaxTries = false;
 
     protected float $connectTimeout = 10.0;
 
@@ -21,6 +28,7 @@ class GigaChatConnector extends Connector
         public readonly string $accessToken,
         public readonly bool|string $verifySsl = true,
         ?float $timeout = null,
+        public readonly string $baseUrl = 'https://api.giga.chat/v1',
     ) {
         if ($timeout !== null) {
             $this->requestTimeout = $timeout;
@@ -29,7 +37,7 @@ class GigaChatConnector extends Connector
 
     public function resolveBaseUrl(): string
     {
-        return 'https://gigachat.devices.sberbank.ru/api/v1';
+        return rtrim($this->baseUrl, '/');
     }
 
     protected function defaultAuth(): ?Authenticator

@@ -93,6 +93,7 @@ class AppServiceProvider extends ServiceProvider
             $model = is_array($config) && isset($config['model']) ? (string) $config['model'] : 'GigaChat';
             $verifySsl = $this->gigaChatTlsVerification(is_array($config) ? $config : []);
             $timeout = is_array($config) && isset($config['timeout']) ? (float) $config['timeout'] : 30.0;
+            $baseUrl = is_array($config) && ! empty($config['base_url']) ? (string) $config['base_url'] : 'https://api.giga.chat/v1';
 
             return new GigaChatService(
                 fallbackService: $app->make(FakeLlmService::class),
@@ -102,6 +103,7 @@ class AppServiceProvider extends ServiceProvider
                 model: $model,
                 verifySsl: $verifySsl,
                 timeout: $timeout,
+                baseUrl: $baseUrl,
             );
         });
 
