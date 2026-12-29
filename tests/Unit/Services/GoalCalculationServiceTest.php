@@ -67,6 +67,11 @@ describe('requiredMonthlyPayment', function () {
         expect($result)->toBe(0);
     });
 
+    it('asks for a single kopeck left over and for the whole rest in the last month', function () {
+        expect($this->service->requiredMonthlyPayment(1000001, 1000000, 12))->toBe(1)
+            ->and($this->service->requiredMonthlyPayment(1200000, 0, 1))->toBe(1200000);
+    });
+
     it('rounds up to nearest integer', function () {
         $result = $this->service->requiredMonthlyPayment(1000000, 0, 7);
 
@@ -116,6 +121,15 @@ describe('requiredMonthlyPaymentWithInflation', function () {
     it('returns zero when the savings cover the target grown with inflation', function () {
         expect($this->service->requiredMonthlyPaymentWithInflation(1000000, 1200000, 12, 0.08))->toBe(0);
     });
+
+    it('asks for the whole grown rest in the last month', function () {
+        expect($this->service->requiredMonthlyPaymentWithInflation(1200000, 0, 1, 0.12))
+            ->toBe((int) ceil(1200000 * pow(1.12, 1 / 12)));
+    });
+
+    it('returns zero when falling prices shrink the target below the savings', function () {
+        expect($this->service->requiredMonthlyPaymentWithInflation(1000000, 999999, 12, -0.1))->toBe(0);
+    });
 });
 
 describe('inflationFactor', function () {
@@ -132,6 +146,14 @@ describe('predictCompletionMonths', function () {
 
         expect($result)->toBeNull();
     });
+
+    it('counts months exactly without inflation', function (int $target, int $payment, int $months) {
+        expect($this->service->predictCompletionMonths($target, 0, $payment, 0.0))->toBe($months);
+    })->with([
+        'one month' => [100000, 100000, 1],
+        'one kopeck a month' => [10, 1, 10],
+        'the last month of the limit' => [1200, 1, 1200],
+    ]);
 
     it('returns zero when goal already achieved', function () {
         expect($this->service->predictCompletionMonths(1000000, 1000000, 50000))->toBe(0)
@@ -180,6 +202,12 @@ describe('predictCompletionDate', function () {
         $result = $this->service->predictCompletionDate(1000000, 0, 0);
 
         expect($result)->toBeNull();
+    });
+
+    it('uses the given inflation instead of the current one', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+
+        expect($this->service->predictCompletionDate(1200000, 0, 100000, 0.0)->toDateString())->toBe('2027-12-01');
     });
 
     it('returns a future date', function () {
@@ -336,6 +364,23 @@ describe('whatIf', function () {
             ->and($result['days_saved'])->toBe((int) Carbon::parse($result['new_completion'])->diffInDays(Carbon::parse($result['current_completion'])));
     });
 
+    it('has no completion at all when nothing was contributed for months', function () {
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 3000000,
+            'current_amount' => 0,
+            'started_at' => '2026-07-01',
+            'target_date' => '2027-12-21',
+        ]);
+        $goal->contributions()->create(['amount' => 0, 'date' => '2026-09-10']);
+
+        $result = $this->service->whatIf($goal, 0);
+
+        expect($result['current_monthly'])->toBe(0)
+            ->and($result['current_completion'])->toBeNull()
+            ->and($result['new_completion'])->toBeNull()
+            ->and($result['days_saved'])->toBe(0);
+    });
+
     it('has no current completion when nothing is saved', function () {
         $goal = Goal::factory()->for($this->user)->create([
             'target_amount' => 3000000,
@@ -378,6 +423,12 @@ describe('getMonthsLeft', function () {
         $months = $this->service->getMonthsLeft($goal);
 
         expect($months)->toBe(6);
+    });
+
+    it('counts a deadline in the past as one month', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+
+        expect($this->service->monthsUntil(Carbon::parse('2026-06-21')))->toBe(1);
     });
 
     it('counts payments up to the target date', function (string $now, string $targetDate, int $expected) {
@@ -474,6 +525,33 @@ describe('expectedSavedNow', function () {
         expect($this->service->expectedSavedNow($goal))->toBe((int) round(1200000 * 1.095));
     });
 
+    it('counts only whole months of the plan and of the time passed', function (string $now, string $targetDate, int $expected) {
+        Carbon::setTestNow($now);
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1000000,
+            'current_amount' => 0,
+            'started_at' => '2026-01-01',
+            'target_date' => $targetDate,
+        ]);
+
+        expect($this->service->expectedSavedNow($goal))->toBe($expected);
+    })->with([
+        'three of six and a half months' => ['2026-04-01 10:00:00', '2026-07-20', (int) round(1000000 * pow(1.095, 6 / 12) * 3 / 6)],
+        'a plan shorter than two months' => ['2026-03-01 10:00:00', '2026-02-15', (int) round(1000000 * pow(1.095, 1 / 12))],
+    ]);
+
+    it('expects nothing before the start', function () {
+        Carbon::setTestNow('2026-07-01 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create([
+            'target_amount' => 1000000,
+            'current_amount' => 0,
+            'started_at' => '2026-07-10',
+            'target_date' => '2027-07-10',
+        ]);
+
+        expect($this->service->expectedSavedNow($goal))->toBe(0);
+    });
+
     it('is null without a deadline', function () {
         $goal = Goal::factory()->for($this->user)->create(['target_date' => null]);
 
@@ -502,6 +580,15 @@ describe('monthlyContributionHistory', function () {
 
         expect($this->service->monthlyContributionHistory($goal, 3))->toBe([0, 0, 70000])
             ->and($this->service->monthlyContributionHistory($goal))->toHaveCount(12);
+    });
+
+    it('keeps a single month', function () {
+        Carbon::setTestNow('2026-12-21 10:00:00');
+        $goal = Goal::factory()->for($this->user)->create(['started_at' => '2024-01-01']);
+        $goal->contributions()->create(['amount' => 70000, 'date' => '2026-11-03']);
+
+        expect($this->service->monthlyContributionHistory($goal, 1))->toBe([70000])
+            ->and($this->service->monthlyContributionHistory($goal, 0))->toBe([]);
     });
 
     it('is empty for a goal started this or last month', function (string $startedAt) {
