@@ -45,13 +45,19 @@ describe('GigaChatConnector', function () {
             timeout: 25.0,
         );
 
-        expect($connector->resolveBaseUrl())->toBe('https://gigachat.devices.sberbank.ru/api/v1')
+        expect($connector->resolveBaseUrl())->toBe('https://api.giga.chat/v1')
             ->and($connector->config()->all())->toBe(['verify' => false]);
 
         $reflection = new ReflectionMethod($connector, 'defaultAuth');
         $auth = $reflection->invoke($connector);
 
         expect($auth)->toBeInstanceOf(TokenAuthenticator::class);
+    });
+
+    it('takes the base url from its argument', function () {
+        $connector = new GigaChatConnector(accessToken: 'token', baseUrl: 'https://gigachat.example.test/api/v1/');
+
+        expect($connector->resolveBaseUrl())->toBe('https://gigachat.example.test/api/v1');
     });
 
     it('builds ChatCompletionRequest with json body', function () {

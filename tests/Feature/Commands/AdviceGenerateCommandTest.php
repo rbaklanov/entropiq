@@ -207,7 +207,8 @@ describe('advice:generate template share alert', function () {
 
         $mail->assertSeeInHtml('3 из 4 (75%)');
         $mail->assertSeeInHtml('19.12.2026 00:05');
-        $mail->assertSeeInHtml('falling back to FakeLlmService');
-        $mail->assertSeeInHtml('advice:stats --days=1');
+        $mail->assertSeeInHtml('storage/logs/laravel-*.log');
+        $mail->assertSeeInHtml('docker exec -u www-data entropiq-prod-app php artisan advice:stats --days=1');
+        $mail->assertDontSeeInHtml('storage/logs/laravel.log');
     });
 });
