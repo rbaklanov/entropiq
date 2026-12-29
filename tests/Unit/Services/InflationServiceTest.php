@@ -75,6 +75,24 @@ describe('getCurrentCpi', function () {
     });
 });
 
+describe('getCurrentCpi edge cases', function () {
+    it('annualizes a single published month', function () {
+        seedMonthlyTotalCpi([101.0]);
+
+        expect($this->service->getCurrentCpi())->toEqualWithDelta(1.01 ** 12 - 1, 1e-12);
+    });
+
+    it('returns zero for flat prices and a negative rate for falling ones', function () {
+        seedMonthlyTotalCpi(array_fill(0, 12, 100.0));
+
+        expect($this->service->getCurrentCpi())->toEqualWithDelta(0.0, 1e-12);
+
+        CpiValue::query()->update(['value' => 99.5]);
+
+        expect($this->service->getCurrentCpi())->toEqualWithDelta(0.995 ** 12 - 1, 1e-12);
+    });
+});
+
 describe('annual rate window', function () {
     it('annualizes when fewer than 12 months are published', function () {
         for ($i = 1; $i <= 6; $i++) {
@@ -416,6 +434,27 @@ describe('calculateInflationLoss', function () {
     });
 });
 
+describe('calculateInflationLoss exact values', function () {
+    it('rounds the loss to the nearest kopeck', function () {
+        $category = createCategory();
+        seedMonthlyTotalCpi([110.0]);
+        Transaction::factory()->for($this->user)->income()->create(['category_id' => $category->id, 'amount' => 1000006, 'date' => Carbon::create(2025, 1, 15)]);
+
+        $result = $this->service->calculateInflationLoss($this->user->id, Carbon::create(2025, 1, 1), Carbon::create(2025, 1, 31));
+
+        expect($result)->toBe((int) round(1000006 * (1 - 1 / 1.1)))
+            ->and($result)->toBe(90910);
+    });
+
+    it('is zero and not negative when the expenses exceed the income in a period with CPI', function () {
+        $category = createCategory();
+        seedMonthlyTotalCpi([110.0]);
+        Transaction::factory()->for($this->user)->expense()->create(['category_id' => $category->id, 'amount' => 1000000, 'date' => Carbon::create(2025, 1, 15)]);
+
+        expect($this->service->calculateInflationLoss($this->user->id, Carbon::create(2025, 1, 1), Carbon::create(2025, 1, 31)))->toBe(0);
+    });
+});
+
 function seedPublishedTotalCpi(int $months, float $value = 100.5, int $endYear = 2025, int $endMonth = 12): void
 {
     $end = Carbon::create($endYear, $endMonth, 1);
@@ -595,6 +634,21 @@ describe('getCurrentCategoryCpi', function () {
         expect($this->service->getCurrentCategoryCpi('FOOD'))->toBe($this->service->getCurrentCpi());
     });
 
+    it('takes its own rate from exactly 6 months in the window', function () {
+        seedMonthlyTotalCpi(array_fill(0, 12, 100.50), 2025);
+        seedCategoryCpi('FOOD', array_fill(0, 6, 101.00), 2025, 7);
+
+        expect($this->service->getCurrentCategoryCpi('FOOD'))->toEqualWithDelta(1.01 ** 12 - 1, 1e-12);
+    });
+
+    it('takes the month eleven months back and not the one before it', function () {
+        seedMonthlyTotalCpi(array_fill(0, 12, 100.50), 2025);
+        seedCategoryCpi('FOOD', [150.0], 2024, 12);
+        seedCategoryCpi('FOOD', [110.0, ...array_fill(0, 11, 100.0)], 2025);
+
+        expect($this->service->getCurrentCategoryCpi('FOOD'))->toEqualWithDelta(0.1, 1e-12);
+    });
+
     it('falls back to the overall rate for an unknown category', function () {
         seedMonthlyTotalCpi(array_fill(0, 12, 100.50), 2025);
 
@@ -612,6 +666,45 @@ describe('getCurrentCategoryCpi', function () {
         $rate = $this->service->getCurrentCategoryCpi('TRANSPORT');
 
         expect($rate)->toBeGreaterThan(-0.1)->toBeLessThan(0.1);
+    });
+});
+
+function personalSpending(User $user, Category $category, int $amount): void
+{
+    Transaction::factory()->for($user)->expense()->create(['category_id' => $category->id, 'amount' => $amount, 'date' => Carbon::create(2025, 12, 10)]);
+}
+
+describe('calculatePersonalInflation shares', function () {
+    beforeEach(function () {
+        seedMonthlyTotalCpi(array_fill(0, 12, 100.50), 2025);
+        seedCategoryCpi('FOOD', array_fill(0, 12, 102.00), 2025);
+        $this->food = mappedCpiCategory('FOOD');
+        $this->other = createCategory();
+    });
+
+    it('uses the category rate for spending of one kopeck', function () {
+        personalSpending($this->user, $this->food, 1);
+
+        expect($this->service->calculatePersonalInflation($this->user->id, Carbon::create(2025, 12, 1), Carbon::create(2025, 12, 31)))
+            ->toEqualWithDelta($this->service->getCurrentCategoryCpi('FOOD'), 1e-12);
+    });
+
+    it('falls back to the overall rate below a 1% mapped share', function () {
+        personalSpending($this->user, $this->food, 5);
+        personalSpending($this->user, $this->other, 995);
+
+        expect($this->service->calculatePersonalInflation($this->user->id, Carbon::create(2025, 12, 1), Carbon::create(2025, 12, 31)))
+            ->toBe($this->service->getCurrentCpi());
+    });
+
+    it('mixes in the category rate from a 1% mapped share', function () {
+        personalSpending($this->user, $this->food, 1);
+        personalSpending($this->user, $this->other, 99);
+
+        $expected = 0.01 * $this->service->getCurrentCategoryCpi('FOOD') + 0.99 * $this->service->getCurrentCpi();
+
+        expect($this->service->calculatePersonalInflation($this->user->id, Carbon::create(2025, 12, 1), Carbon::create(2025, 12, 31)))
+            ->toEqualWithDelta($expected, 1e-12);
     });
 });
 

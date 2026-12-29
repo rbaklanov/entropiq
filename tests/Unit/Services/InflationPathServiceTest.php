@@ -59,6 +59,22 @@ describe('history', function () {
         expect(exp(12 * $monthlyLog))->toEqualWithDelta($lastYear, 1e-9);
     });
 
+    it('accepts exactly a year of history', function () {
+        seedPathCpi(Carbon::create(2025, 12, 1), 12, [100.5]);
+
+        expect(app(InflationPathServiceInterface::class)->history()['values'])->toHaveCount(12);
+    });
+
+    it('reads the history once per instance', function () {
+        seedPathCpi(Carbon::create(2025, 12, 1), 12, [100.5]);
+        $paths = app(InflationPathServiceInterface::class);
+        $first = $paths->history();
+
+        CpiValue::query()->delete();
+
+        expect($paths->history())->toBe($first);
+    });
+
     it('needs a year of history', function () {
         seedPathCpi(Carbon::create(2025, 12, 1), 11, [100.5]);
 
@@ -117,6 +133,34 @@ describe('quantileFactor', function () {
         app(InflationPathServiceInterface::class)->quantileFactor(0.8, 45);
 
         expect(Cache::has('goal_inflation_quantiles:2026-12-22:2026-12'))->toBeTrue();
+    });
+
+    it('is one for no months ahead', function (int $months) {
+        seedPathCpi(Carbon::create(2015, 1, 1), 143, varyingPathPattern());
+
+        expect(app(InflationPathServiceInterface::class)->quantileFactor(0.2, $months))->toBe(1.0)
+            ->and(app(InflationPathServiceInterface::class)->quantileFactor(0.8, $months))->toBe(1.0);
+    })->with([0, -1]);
+
+    it('keeps the exact quantiles of a fixed history and day until the model changes on purpose', function () {
+        seedPathCpi(Carbon::create(2015, 1, 1), 143, varyingPathPattern());
+        $paths = app(InflationPathServiceInterface::class);
+
+        expect([
+            $paths->quantileFactor(0.2, 1),
+            $paths->quantileFactor(0.8, 1),
+            $paths->quantileFactor(0.2, 12),
+            $paths->quantileFactor(0.8, 12),
+            $paths->quantileFactor(0.2, 120),
+            $paths->quantileFactor(0.8, 600),
+        ])->toEqualWithDelta([
+            1.0017929893772817,
+            1.0107911300004309,
+            1.0662927755548435,
+            1.0790627489147813,
+            1.9989341752071574,
+            35.21056777297251,
+        ], 1e-9);
     });
 
     it('keeps only the 20% and 80% quantiles', function () {

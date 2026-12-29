@@ -98,7 +98,7 @@ jobs:
         run: php artisan migrate --force
 
       - name: Run mutation tests
-        run: ./vendor/bin/pest --mutate --parallel --min=70 --class='App\Services\GoalCalculationService,App\Services\GoalForecastService,App\Services\InflationPathService,App\Services\InflationService'
+        run: ./vendor/bin/pest --mutate --parallel --min=80 --class='App\Services\GoalCalculationService,App\Services\GoalForecastService,App\Services\InflationPathService,App\Services\InflationService'
 
   mutate-payments:
     name: Mutation (payments)
