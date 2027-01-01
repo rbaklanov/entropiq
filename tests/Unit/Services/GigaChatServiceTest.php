@@ -426,6 +426,36 @@ describe('GigaChat configuration', function () {
         expect((new ReflectionProperty($service, 'baseUrl'))->getValue($service))->toBe('https://api.giga.chat/v1');
     });
 
+    it('uses a model the new GigaChat host serves when no model is configured', function () {
+        config(['services.gigachat.model' => null]);
+
+        $service = app(GigaChatService::class);
+
+        expect((new ReflectionProperty($service, 'model'))->getValue($service))->toBe('GigaChat-2');
+    });
+
+    it('sends the configured model in the chat request', function () {
+        config([
+            'services.gigachat.client_id' => 'id',
+            'services.gigachat.client_secret' => 'secret',
+            'services.gigachat.model' => 'GigaChat-2-Pro',
+        ]);
+
+        $mockClient = MockClient::global([
+            GetAccessTokenRequest::class => $this->mockOAuthResponse,
+            ChatCompletionRequest::class => MockResponse::make(['choices' => [['message' => ['content' => json_encode(['title' => 't', 'body' => 'b'])]]]], 200),
+        ]);
+
+        app(GigaChatService::class)->generateAdviceText($this->payload);
+
+        $mockClient->assertSent(fn ($request): bool => $request instanceof ChatCompletionRequest
+            && $request->body()->get('model') === 'GigaChat-2-Pro');
+    });
+
+    it('defaults the chat request to GigaChat-2', function () {
+        expect((new ChatCompletionRequest(messages: []))->body()->get('model'))->toBe('GigaChat-2');
+    });
+
     it('passes the CA file to both connectors', function () {
         $connector = new GigaChatOAuthConnector('id', 'secret', gigaChatVerification());
 
