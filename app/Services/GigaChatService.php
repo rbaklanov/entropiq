@@ -28,7 +28,7 @@ class GigaChatService implements LlmServiceInterface
         private readonly string $clientId,
         private readonly string $clientSecret,
         private readonly string $scope = 'GIGACHAT_API_PERS',
-        private readonly string $model = 'GigaChat',
+        private readonly string $model = 'GigaChat-2',
         private readonly bool|string $verifySsl = true,
         private readonly float $timeout = 30.0,
         private readonly string $baseUrl = 'https://api.giga.chat/v1',

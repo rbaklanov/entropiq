@@ -91,7 +91,7 @@ return [
         'client_id' => env('GIGACHAT_CLIENT_ID', ''),
         'client_secret' => env('GIGACHAT_CLIENT_SECRET', ''),
         'scope' => env('GIGACHAT_SCOPE', 'GIGACHAT_API_PERS'),
-        'model' => env('GIGACHAT_MODEL', 'GigaChat'),
+        'model' => env('GIGACHAT_MODEL', 'GigaChat-2'),
         'base_url' => env('GIGACHAT_BASE_URL', 'https://api.giga.chat/v1'),
         'verify_ssl' => filter_var(env('GIGACHAT_VERIFY_SSL', true), FILTER_VALIDATE_BOOLEAN),
         'ca_bundle' => env('GIGACHAT_CA_BUNDLE', resource_path('certs/russian-trusted-ca.pem')),
