@@ -90,7 +90,7 @@ class AppServiceProvider extends ServiceProvider
             $clientId = is_array($config) && isset($config['client_id']) ? (string) $config['client_id'] : '';
             $clientSecret = is_array($config) && isset($config['client_secret']) ? (string) $config['client_secret'] : '';
             $scope = is_array($config) && isset($config['scope']) ? (string) $config['scope'] : 'GIGACHAT_API_PERS';
-            $model = is_array($config) && isset($config['model']) ? (string) $config['model'] : 'GigaChat';
+            $model = is_array($config) && isset($config['model']) ? (string) $config['model'] : 'GigaChat-2';
             $verifySsl = $this->gigaChatTlsVerification(is_array($config) ? $config : []);
             $timeout = is_array($config) && isset($config['timeout']) ? (float) $config['timeout'] : 30.0;
             $baseUrl = is_array($config) && ! empty($config['base_url']) ? (string) $config['base_url'] : 'https://api.giga.chat/v1';

@@ -18,7 +18,7 @@ class ChatCompletionRequest extends Request implements HasBody
      */
     public function __construct(
         public readonly array $messages,
-        public readonly string $model = 'GigaChat',
+        public readonly string $model = 'GigaChat-2',
         public readonly float $temperature = 0.7,
         public readonly int $maxTokens = 1024,
     ) {}
