@@ -1022,7 +1022,7 @@ docker exec entropiq-prod-app php artisan config:cache
 * `umask 077`, каталог `/var/backups/entropiq` с правами `0700`, файлы дампа с правами `0600`;
 * формат PostgreSQL custom (`pg_dump -Fc`), имя файла `entropiq_YYYYMMDD_HHMMSS.dump`;
 * данные таблиц `pulse_*` в дамп не входят (схема таблиц сохраняется);
-* запись во временный файл, проверка `pg_restore -l`, затем атомарный `mv`;
+* запись во временный файл, чтение дампа целиком (обрезанный файл здесь отбраковывается, `pg_restore -l` такой пропускает), затем атомарный `mv`;
 * ретеншн 7 дней для `.dump` и старых `.sql.gz`.
 
 Копировать скрипт на сервер отдельно не нужно, он приезжает с `git pull`. Cron:
@@ -1033,7 +1033,7 @@ sudo chown -R $USER:$USER /var/backups/entropiq
 sudo chmod 700 /var/backups/entropiq
 
 # каждые 6 часов
-0 */6 * * * /var/www/entropiq-prod/scripts/backup-db.sh >> /var/log/entropiq-backup.log 2>&1
+0 */6 * * * /home/ubuntu/apps/entropiq/scripts/backup-db.sh >> /var/log/entropiq-backup.log 2>&1
 ```
 
 Проверка после первого прогона:
@@ -1049,7 +1049,72 @@ docker exec -i entropiq-prod-pgsql pg_restore -l < "${DUMP}" | head
 docker exec -i entropiq-prod-pgsql pg_restore -U entropiq -d entropiq_restore --clean --if-exists < "${DUMP}"
 ```
 
-Выгрузка копии за пределы VPS в ENQ-122 не входит. См. `docs/ai/tech-debt.md`.
+#### Внешняя копия (ENQ-210)
+
+После каждого дампа `backup-db.sh` шифрует его утилитой `age` и отправляет в бакет Yandex Object Storage: `db/<имя>.dump.age` и `db/<имя>.manifest.age`. В манифесте контрольные суммы, число строк по таблицам и журнал удалённых аккаунтов (`id` и время). На сервере есть только открытый ключ, расшифровать копии он не может, а ключ хранилища не даёт их удалять. Без файла `~/.config/entropiq/backup.env` скрипт делает только локальный дамп. Если отправка не удалась, локальный дамп остаётся, в `/var/log/entropiq-backup.log` появляется `ERROR`, код возврата 1.
+
+Бакет: доступ закрыт, версионирование включено, блокировка governance 14 дней, текущие версии удаляются через 26 дней, старые через день после этого. Полностью копия исчезает примерно на 28-й день, в пределах 30 дней, обещанных в согласии на обработку данных.
+
+Настройка, один раз. Установить инструменты на сервере (`sudo apt install age rclone`) и на своём компьютере (`brew install age rclone jq`). Дальше на своём компьютере:
+
+```bash
+# Пара ключей. Строку AGE-SECRET-KEY-... сохранить в менеджере паролей и офлайн, на сервер не копировать.
+# Без неё все внешние копии бесполезны.
+age-keygen
+
+# Настройки сервера: ключ хранилища сразу уходит на сервер и не попадает на экран
+BUCKET=<бакет>
+AGE_RECIPIENT=<открытый ключ age1...>
+SERVER=<пользователь@адрес сервера>
+yc iam access-key create --service-account-name backup-uploader --folder-name entropiq-backup --format json \
+  | jq -r --arg b "$BUCKET" --arg r "$AGE_RECIPIENT" '"S3_ENDPOINT=https://storage.yandexcloud.net\nS3_REGION=ru-central1\nS3_BUCKET=\($b)\nS3_ACCESS_KEY_ID=\(.access_key.key_id)\nS3_SECRET_ACCESS_KEY=\(.secret)\nAGE_RECIPIENT=\($r)"' \
+  | ssh "$SERVER" 'umask 077; mkdir -p ~/.config/entropiq && cat > ~/.config/entropiq/backup.env'
+
+# Настройки проверки на своём компьютере, ключ только для чтения
+(umask 077; mkdir -p ~/.config/entropiq; yc iam access-key create --service-account-name backup-reader --folder-name entropiq-backup --format json \
+  | jq -r --arg b "$BUCKET" '"S3_ENDPOINT=https://storage.yandexcloud.net\nS3_REGION=ru-central1\nS3_BUCKET=\($b)\nS3_ACCESS_KEY_ID=\(.access_key.key_id)\nS3_SECRET_ACCESS_KEY=\(.secret)"' > ~/.config/entropiq/backup-check.env)
+```
+
+Первая отправка на сервере: `~/apps/entropiq/scripts/backup-db.sh`, последняя строка должна быть `Offsite copy sent`.
+
+**Проверка раз в месяц**, на своём компьютере, нужен запущенный Docker. Скрипт спросит закрытый ключ, скачает последнюю копию, сверит суммы, восстановит её в контейнер без сети, сравнит число строк с манифестом и всё удалит. Если последняя копия старше 12 часов, он сообщит об ошибке.
+
+```bash
+scripts/verify-backup.sh offsite
+```
+
+На сервере локальный дамп можно сравнить с рабочей базой, она только читается: `scripts/verify-backup.sh local <файл дампа>`.
+
+**Файл `.env` в бэкап не входит.** Его копия хранится в менеджере паролей и обновляется при каждой правке. Без неё новый сервер не заработает.
+
+**Восстановление на новом сервере:**
+
+1. Подготовить сервер, положить `.env` из менеджера паролей, запустить только базу и Redis: `docker compose -f docker-compose.prod.yml up -d pgsql redis`.
+2. На своём компьютере скачать и расшифровать последнюю копию и её манифест, затем передать `restore.dump` на сервер:
+
+```bash
+set -a; . ~/.config/entropiq/backup-check.env; set +a
+export RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSITE_PROVIDER=Other RCLONE_CONFIG_OFFSITE_ENDPOINT="$S3_ENDPOINT" RCLONE_CONFIG_OFFSITE_REGION="$S3_REGION" RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
+rclone lsf "offsite:$S3_BUCKET/db/" | sort | tail -n 2
+NAME=<имя без расширения>
+rclone copy "offsite:$S3_BUCKET/db/" . --include "$NAME.*"
+age -d -i <файл с закрытым ключом> -o restore.dump "$NAME.dump.age"
+age -d -i <файл с закрытым ключом> "$NAME.manifest.age" | grep -E '^deleted [0-9]+ '
+```
+
+3. На сервере восстановить: `docker exec -i entropiq-prod-pgsql pg_restore -U entropiq -d entropiq --clean --if-exists --no-owner --exit-on-error < restore.dump`.
+4. Запустить приложение: `scripts/deploy.sh`.
+5. Повторить удаления аккаунтов, которых нет в восстановленной копии. Это нужно, если восстановлена не последняя копия: взять `id` из журнала самого свежего манифеста. Уже удалённые аккаунты команда пропускает.
+
+```bash
+docker exec -u www-data entropiq-prod-app php artisan tinker --execute='App\Models\User::whereKey([<id через запятую>])->get()->each(fn ($user) => app(App\Actions\DeleteAccount::class)->execute($user));'
+```
+
+Удаления за последние часы перед аварией (до 6 часов) не попали ни в одну копию, их повторяют по обращениям.
+
+6. Удалить `restore.dump`, скачанные файлы и файл с закрытым ключом с компьютера и сервера.
+
+Время полного восстановления: не измерено, записать после пробного восстановления.
 
 ---
 
