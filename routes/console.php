@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\VerificationCode;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -27,6 +28,7 @@ $logSubscriptionOutput(Schedule::command('payments:sync-refunds')->everyTenMinut
 $logSubscriptionOutput(Schedule::command('subscriptions:remind-renewals')->dailyAt('10:00')->onOneServer(), 'subscriptions:remind-renewals');
 Schedule::command('demo:reset')->daily()->onOneServer();
 Schedule::command('advice:generate')->daily();
+Schedule::command('model:prune', ['--model' => [VerificationCode::class]])->daily()->onOneServer();
 Schedule::command('digest:send')->weeklyOn(1, '09:00');
 Schedule::command('cpi:sync')->dailyAt('06:00')->withoutOverlapping()->onOneServer();
 Schedule::command('cpi:check-freshness')->dailyAt('07:00')->onOneServer();

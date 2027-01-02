@@ -87,7 +87,7 @@ describe('SmsAeroService send', function () {
 
         Event::assertDispatched(MessageLogged::class, function (MessageLogged $event) {
             expect($event->message)->toBe('SMS Aero send failed')
-                ->and($event->context['phone'])->toBe('79001234567')
+                ->and($event->context['phone'])->toBe('***4567')
                 ->and($event->context['provider_message'])->toBe('not enough money')
                 ->and($event->context)->not->toHaveKey('exception_class')
                 ->and(json_encode($event->context))->not->toContain('4321');
