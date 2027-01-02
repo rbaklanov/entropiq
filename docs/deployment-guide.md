@@ -1099,7 +1099,7 @@ rclone lsf "offsite:$S3_BUCKET/db/" | sort | tail -n 2
 NAME=<имя без расширения>
 rclone copy "offsite:$S3_BUCKET/db/" . --include "$NAME.*"
 age -d -i <файл с закрытым ключом> -o restore.dump "$NAME.dump.age"
-age -d -i <файл с закрытым ключом> "$NAME.manifest.age" | grep '^deleted '
+age -d -i <файл с закрытым ключом> "$NAME.manifest.age" | grep -E '^deleted [0-9]+ '
 ```
 
 3. На сервере восстановить: `docker exec -i entropiq-prod-pgsql pg_restore -U entropiq -d entropiq --clean --if-exists --no-owner --exit-on-error < restore.dump`.

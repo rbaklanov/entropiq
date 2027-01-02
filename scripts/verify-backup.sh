@@ -56,7 +56,7 @@ check_local() {
 }
 
 check_offsite() {
-    local name="${1:-}" key age_hours
+    local name="${1:-}" key created age_hours
     [ -f "$CONFIG" ] || fail "$CONFIG not found"
     # shellcheck source=/dev/null
     . "$CONFIG"
@@ -83,6 +83,9 @@ check_offsite() {
     age -d -i <(printf '%s\n' "$key") -o "$WORK/dump" "$WORK/$name.dump.age" || fail "the dump cannot be decrypted"
     key=""
 
+    # Anyone with the public key can forge a manifest, and bash runs commands hidden in arithmetic operands.
+    created="$(manifest_value created)"
+    [[ "$created" =~ ^[1-9][0-9]{0,11}$ ]] || fail "the manifest has an invalid creation time"
     [ "$(manifest_value name)" = "$name" ] || fail "the manifest belongs to another copy"
     [ "$(manifest_value sha256_encrypted)" = "$(sha256 "$WORK/$name.dump.age")" ] || fail "checksum of the encrypted file differs"
     [ "$(manifest_value sha256)" = "$(sha256 "$WORK/dump")" ] || fail "checksum of the dump differs"
@@ -94,7 +97,7 @@ check_offsite() {
     echo "Deleted accounts recorded: $(grep -c '^deleted ' "$WORK/manifest" || true)"
     echo "Time: ${SECONDS}s"
 
-    age_hours=$(( ($(date +%s) - $(manifest_value created)) / 3600 ))
+    age_hours=$(( ($(date +%s) - created) / 3600 ))
     echo "Age of the copy: ${age_hours}h"
     [ -n "${1:-}" ] || [ "$age_hours" -lt "$MAX_AGE_HOURS" ] || fail "the latest copy is older than ${MAX_AGE_HOURS}h, check the backup log on the server"
 }
