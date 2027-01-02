@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\VerificationCodeFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -20,11 +21,15 @@ class VerificationCode extends Model
     /** @use HasFactory<VerificationCodeFactory> */
     use HasFactory;
 
+    use MassPrunable;
+
     public const MAX_ATTEMPTS = 3;
 
     public const EXPIRATION_MINUTES = 5;
 
     public const RESEND_COOLDOWN_SECONDS = 60;
+
+    public const RETENTION_HOURS = 24;
 
     protected $fillable = [
         'phone',
@@ -41,6 +46,16 @@ class VerificationCode extends Model
             'expires_at' => 'datetime',
             'verified_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Used and expired codes hold a phone number, so the daily model:prune removes them.
+     *
+     * @return Builder<self>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()->where('expires_at', '<', now()->subHours(self::RETENTION_HOURS));
     }
 
     /** @param Builder<self> $query */
