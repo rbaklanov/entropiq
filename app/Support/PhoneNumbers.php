@@ -64,6 +64,11 @@ class PhoneNumbers
         return self::util()->format($number, PhoneNumberFormat::INTERNATIONAL);
     }
 
+    public static function mask(string $phone): string
+    {
+        return '***'.substr($phone, -4);
+    }
+
     public static function isAllowedRegion(string $region): bool
     {
         if (! in_array($region, self::util()->getSupportedRegions(), true)) {

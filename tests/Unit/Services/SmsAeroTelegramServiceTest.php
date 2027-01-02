@@ -109,6 +109,46 @@ describe('SmsAeroTelegramService', function () {
         expect(fn () => (new SmsAeroTelegramService($connector))->sendVerificationCode('79001234567', '4821'))
             ->toThrow(SmsDeliveryException::class);
     });
+
+    it('keeps the phone and the code out of the log when the connection error names the request URL', function () {
+        Event::fake([MessageLogged::class]);
+
+        $connector = Mockery::mock(SmsAeroConnector::class);
+        $connector->shouldReceive('send')
+            ->once()
+            ->andThrow(new RuntimeException('cURL error 28: Connection timed out (see https://curl.haxx.se/libcurl/c/libcurl-errors.html) for https://gate.smsaero.ru/v2/telegram/send?number=79001234567&code=4821'));
+
+        expect(fn () => (new SmsAeroTelegramService($connector))->sendVerificationCode('79001234567', '4821'))
+            ->toThrow(SmsDeliveryException::class);
+
+        Event::assertDispatched(MessageLogged::class, function (MessageLogged $event) {
+            expect($event->context['phone'])->toBe('***4567')
+                ->and($event->context['exception_message'])->toBe('cURL error 28: Connection timed out (see https://curl.haxx.se/libcurl/c/libcurl-errors.html) for https://gate.smsaero.ru/v2/telegram/send?***')
+                ->and(json_encode($event->context))->not->toContain('79001234567')
+                ->and(json_encode($event->context))->not->toContain('4821');
+
+            return true;
+        });
+    });
+
+    it('masks the phone when the provider repeats it in the error', function () {
+        Event::fake([MessageLogged::class]);
+
+        ($this->mockTelegram)(MockResponse::make([
+            'success' => false,
+            'data' => null,
+            'message' => 'Number 79001234567 is blocked',
+        ], 400));
+
+        expect(fn () => (new SmsAeroTelegramService($this->connector))->sendVerificationCode('79001234567', '4821'))
+            ->toThrow(SmsDeliveryException::class);
+
+        Event::assertDispatched(MessageLogged::class, function (MessageLogged $event) {
+            expect($event->context['provider_message'])->toBe('Number ***4567 is blocked');
+
+            return true;
+        });
+    });
 });
 
 function telegramStatusResponse(int $status, string $extendStatus, string $cost = '0.00'): MockResponse

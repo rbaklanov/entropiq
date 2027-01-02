@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Contracts\SubscriptionServiceInterface;
 use App\Models\User;
+use App\Models\VerificationCode;
 use Illuminate\Support\Facades\DB;
 
 class DeleteAccount
@@ -13,7 +14,7 @@ class DeleteAccount
     ) {}
 
     /**
-     * Stops future charges and recurring transactions, then anonymises and soft deletes the user.
+     * Stops future charges and recurring transactions, erases sign in codes, then anonymises and soft deletes the user.
      * The paid period is not refunded.
      */
     public function execute(User $user): void
@@ -24,6 +25,9 @@ class DeleteAccount
             $this->subscriptions->disableAutoRenew($user);
 
             $user->recurringRules()->update(['is_active' => false]);
+
+            // Codes are linked to the user only by phone, so they go before the phone is replaced.
+            VerificationCode::forPhone($user->phone)->delete();
 
             $user->update([
                 'phone' => "deleted_{$user->id}",

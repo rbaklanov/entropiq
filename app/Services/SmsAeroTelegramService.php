@@ -11,6 +11,7 @@ use App\Integrations\SmsAero\Requests\GetTelegramCodeStatusRequest;
 use App\Integrations\SmsAero\Requests\SendTelegramCodeRequest;
 use App\Integrations\SmsAero\SmsAeroConnector;
 use App\Models\VerificationCode;
+use App\Support\PhoneNumbers;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -88,7 +89,7 @@ class SmsAeroTelegramService implements VerificationCodeSenderInterface, Verific
             Log::warning('Telegram verification code was not delivered', [
                 'send_id' => (int) $id,
                 'status' => $status,
-                'phone' => '***'.substr($phone, -4),
+                'phone' => PhoneNumbers::mask($phone),
             ]);
         }
 
